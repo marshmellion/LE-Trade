@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA_DIR } from '../paths.ts'
 import { baseByName, catalogUniques } from './catalog.ts'
+import { withAbyssSockets } from './generator.ts'
 import type { Item, ItemMod } from './types.ts'
 
 export interface GiveSpecMod { id: string; section: 'implicit' | 'explicit' | 'enchant'; values: number[] }
@@ -18,7 +19,8 @@ export interface GiveSpec {
   /** Rare name: Words.dat keys [prefix, suffix]. */
   name?: [number, number]
   sockets?: string
-  /** Sockets past the base's capacity or on a base without any, and Abyssal ones (A): a bugged item (specials.ts).
+  /** Sockets past the base's capacity or on a base without any, and Abyssal ones (A): a bugged item (specials.ts), or
+   *  an item whose mods give Abyssal Sockets (Darkness Enthroned, Stygian Vise).
    *  Needs LocalExile's le-trade-patch anySockets (an older server ignores it and refuses such sockets). */
   anySockets?: true
   mods: GiveSpecMod[]
@@ -67,13 +69,17 @@ export function toGiveSpec(item: Item): GiveSpec {
     ...INFLUENCES.filter(i => item.influences?.[i]),
   ]
   const fractured = explicits.filter(m => m.fractured).length
+  // A listing made before Abyssal Sockets were rolled (an older Darkness Enthroned or Wraithlord) still gets them.
+  const sockets = item.special?.kind === 'bugged' ? item.sockets
+    : withAbyssSockets({ ...item, sockets: [...(item.sockets ?? [])] }, baseByName.get(item.baseType)).sockets
   const spec: GiveSpec = {
     base, rarity, itemLevel: Math.max(1, Math.min(100, item.ilvl)), quality: item.quality ?? 0, identified: item.identified !== false, mods,
     ...(states.length ? { states } : {}),
     ...(fractured ? { fractured } : {}),
     // No sockets on the item = none, not the base's default.
-    sockets: (item.sockets ?? []).join(' '),
-    ...(item.special?.kind === 'bugged' && (item.sockets ?? []).length ? { anySockets: true as const } : {}),
+    sockets: (sockets ?? []).join(' '),
+    // Abyssal sockets (A) and a bugged item's extra sockets go past the base's ordinary capacity (a belt has none).
+    ...((item.special?.kind === 'bugged' && (sockets ?? []).length) || (sockets ?? []).some(g => g.includes('A')) ? { anySockets: true as const } : {}),
   }
   if (rarity === 'rare') { const n = rareNameKeys(item.name); if (n) spec.name = n }
   if (rarity === 'unique') spec.unique = plainName

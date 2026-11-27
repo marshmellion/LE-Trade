@@ -154,6 +154,31 @@ export function rollSockets(rng: Rng, base: CatalogBase, ilvl: number): string[]
   return groups
 }
 
+/** Abyssal sockets the item's own mods give ("Has 2 Abyssal Sockets", Stygian Vise's implicit): added as `A` sockets,
+ *  never linked, after the ordinary ones, which make room so the total stays within what the base can hold (a belt or
+ *  "cannot have non-Abyssal sockets" keeps none). The game does the same (LocalExile AbyssJewels.EquipmentSockets). */
+export function withAbyssSockets(item: Item, base: CatalogBase | undefined): Item {
+  let abyss = 0, onlyAbyss = false
+  for (const m of [...(item.implicits ?? []), ...(item.mods ?? [])]) {
+    const def = catalogMods.get(m.id)
+    def?.stats.forEach((st, i) => {
+      if (st.id === 'local_has_X_abyss_sockets') abyss += m.values?.[i] ?? st.min ?? 0
+      if (st.id === 'local_cannot_have_non_abyssal_sockets') onlyAbyss = true
+    })
+  }
+  abyss = Math.max(0, Math.min(6, abyss))
+  if (!abyss) return item
+  const room = onlyAbyss ? 0 : Math.max(0, Math.min(6, base?.sockets ?? 0) - abyss)
+  const ordinary: string[] = []
+  let left = room
+  for (const g of (item.sockets ?? []).filter(g => !g.includes('A'))) {
+    if (left <= 0) break
+    const kept = g.slice(0, left); ordinary.push(kept); left -= kept.length
+  }
+  item.sockets = [...ordinary, ...Array(abyss).fill('A')]
+  return item
+}
+
 const G = generation
 type Forced = { category: string; ilvl: number; normal: boolean; magic: boolean; base?: string }
 /** `forced`: a crafting base (Normal/Magic) re-rolled at high item level on the top bases of its category. */
@@ -364,6 +389,7 @@ export function generateItem(rng: Rng, phase: Phase, forced?: Forced): Item {
   // Recombined (generation.json recombinedChance): a Recombinator-only mod for the item's class.
   if (!magic && !normal && !jewel && !corrupted && ilvl >= 68 && rng.next() < (G.recombinedChance ?? 0) * craft) recombine(rng, item)
   if (!magic && !normal && !fractured && !synthesised && !veiled && !corrupted && !jewel && ilvl >= 82 && rng.next() < (G.unidRareChance ?? 0)) item.identified = false
+  withAbyssSockets(item, base)
   rollCollectorValue(rng, item)
   item.props = computeProps(item, base)
   item.stats = computeStats(item)
@@ -529,6 +555,7 @@ export function rollUnique(rng: Rng, u: CatalogUnique, phase: Phase, foulborn = 
   rollCollectorValue(rng, item)
   // Unidentified: only the base shows (players sell drops without identifying them); not Foulborn or corrupted ones.
   if (!mutated && !u.corrupted && !item.corrupted && !item.foil && rng.next() < (G.unidUniqueChance ?? 0)) item.identified = false
+  withAbyssSockets(item, base)
   if (base) item.props = computeProps(item, base)
   item.stats = computeStats(item)
   return item
