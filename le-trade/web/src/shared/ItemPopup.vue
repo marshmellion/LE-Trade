@@ -109,6 +109,14 @@ const canSortProp = (p: Property) => props.sortable && p.type !== undefined && P
         <div class="ip-sep" />
       </template>
 
+      <template v-if="item.additionalProperties?.length">
+        <div v-for="(p, i) in item.additionalProperties" :key="'a' + i" class="ip-line ip-prop">
+          {{ p.name }}: <span class="v-default">{{ p.values[0]?.[0] }}</span>
+          <div v-if="p.progress != null" class="ip-progress"><div :style="{ width: Math.round(p.progress * 100) + '%' }" /></div>
+        </div>
+        <div class="ip-sep" />
+      </template>
+
       <template v-if="item.enchantMods?.length">
         <div v-for="(m, i) in item.enchantMods" :key="'e' + i" class="ip-line mod-enchant" :class="{ clickable: sortable, sorted: modSort('enchant', m) }"
           :title="modSort('enchant', m) ? sortTitle(modSort('enchant', m)) : undefined"
@@ -134,8 +142,10 @@ const canSortProp = (p: Property) => props.sortable && p.type !== undefined && P
         <div class="ip-sep" />
       </template>
 
-      <template v-if="item.corrupted">
-        <div class="ip-line ip-flag">Corrupted</div>
+      <template v-if="item.split || item.duplicated || item.corrupted">
+        <div v-if="item.split" class="ip-line ip-flag">Split</div>
+        <div v-if="item.duplicated" class="ip-line ip-flag">Mirrored</div>
+        <div v-if="item.corrupted" class="ip-line ip-flag">Corrupted</div>
         <div class="ip-sep" />
       </template>
 
@@ -191,6 +201,8 @@ const canSortProp = (p: Property) => props.sortable && p.type !== undefined && P
 .ip-body { padding: 6px 12px 7px; }
 /* pre-line: one mod can span two lines ("Grants Immunity to Ignite …\nRemoves all Burning when used"), as in the official API */
 .ip-line { padding: 0 4px; white-space: pre-line; }
+.ip-progress { width: 60%; height: 4px; margin: 2px auto 0; background: #1b1b1b; border: 1px solid #3a3a3a; }
+.ip-progress > div { height: 100%; background: var(--c-gem); }
 .ip-line.clickable { cursor: pointer; }
 .ip-line.clickable:hover { background: rgba(255, 255, 255, 0.06); }
 /* the line the results are sorted by */

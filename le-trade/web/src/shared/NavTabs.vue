@@ -1,15 +1,20 @@
 <script setup lang="ts">
-// The tab strip under the header: Search and Inventory on the left; History, Settings and About on the right.
-import { ensureProfile, session } from './session'
+// The tab strip under the header: Search, Inventory and Wealth on the left; History, Settings and About on the right.
+import { requireProfile, session } from './session'
 import Icon from './Icon.vue'
 
 defineProps<{ active: string; searchHref: string }>()
 const emit = defineEmits<{ tab: [tab: string] }>()
 
-function inventory(e: MouseEvent) {
+async function inventory(e: MouseEvent) {
   e.preventDefault()
-  if (!ensureProfile()) return
+  if (!(await requireProfile())) return
   location.href = `/account/inventory?profile=${encodeURIComponent(session.profile)}`
+}
+async function wealth(e: MouseEvent) {
+  e.preventDefault()
+  if (!(await requireProfile())) return
+  location.href = `/account/wealth?profile=${encodeURIComponent(session.profile)}`
 }
 function side(e: MouseEvent, tab: string) {
   e.preventDefault()
@@ -24,6 +29,7 @@ function side(e: MouseEvent, tab: string) {
         <a :href="searchHref" @click="side($event, 'search')"><Icon name="search" class="nav-icon" />Search Listed Items</a>
       </li>
       <li :class="{ active: active === 'inventory' }"><a href="/account/inventory" @click="inventory"><Icon name="bag" class="nav-icon" />Inventory</a></li>
+      <li :class="{ active: active === 'wealth' }"><a href="/account/wealth" @click="wealth"><Icon name="coins" class="nav-icon" />Wealth</a></li>
     </ul>
     <ul class="nav-group">
       <li :class="{ active: active === 'history' }"><a href="/trade/history" @click="side($event, 'history')"><Icon name="history" class="nav-icon" />History</a></li>

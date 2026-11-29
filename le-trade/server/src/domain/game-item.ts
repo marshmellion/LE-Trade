@@ -100,7 +100,7 @@ export function fromGameItem(g: GameItem, id: string): Item {
     implicits, mods,
     ...(g.identified ? {} : { identified: false as const }),
     ...(influences ? { influences } : {}), ...(g.fractured > 0 ? { fractured: true } : {}), ...(g.corrupted ? { corrupted: true } : {}),
-    ...(eldritch ? { eldritch: true } : {}), ...(g.synthesised ? { synthesised: true } : {}), ...(g.mirrored ? { mirrored: true } : {}),
+    ...(eldritch ? { eldritch: true } : {}), ...(g.synthesised ? { synthesised: true } : {}), ...(g.mirrored ? { mirrored: true } : {}), ...(g.split ? { split: true } : {}),
     ...(mods.some(m => m.veiled) ? { veiled: true } : {}), ...(mods.some(m => m.mutated) ? { foulborn: true } : {}),
     ...(enchants.length ? { enchants } : {}),
     ...(base.quality ? { quality: g.quality } : {}),

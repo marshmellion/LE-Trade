@@ -4,19 +4,20 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using GameServer.Core.Protocol.Instance;
+using GameServer.Core.Protocol.Login;
 using GameServer.Modding;
 
 namespace LeTrade.Bridge;
 
 /// <summary>
 /// ASYNC-TRADE.md phase A: what lies in each character's Merchant Tab (LocalExile's async-trade stash, ADR 0005) goes to
-/// LE.trade as a snapshot per account and league, <c>data/le-trade/merchant/&lt;account&gt;@&lt;league&gt;.json</c>, written whenever it
+/// LE.trade as a snapshot per account and league, <c>data/mods/le-trade-bridge/merchant/&lt;account&gt;@&lt;league&gt;.json</c>, written whenever it
 /// changes. LE.trade turns the priced items into Listings and drops the ones that left. A snapshot stays when its character
 /// logs out, so the Listings stay buyable (offline sales). Read on the character's own connection tick, once a second.
 /// </summary>
 sealed partial class MerchantShops(IModContext mod, PriceNotes notes, MerchantSales sales)
 {
-    public static readonly string Folder = Path.Combine("data", "le-trade", "merchant");
+    public static readonly string Folder = Path.Combine("data", "mods", "le-trade-bridge", "merchant");
     static readonly JsonSerializerOptions Compact = new() { WriteIndented = false };
 
     readonly ConcurrentDictionary<string, long> _lastRead = new(StringComparer.OrdinalIgnoreCase);
@@ -37,9 +38,25 @@ sealed partial class MerchantShops(IModContext mod, PriceNotes notes, MerchantSa
         {
             var req = InstanceItems.ReadSetItemNote(bytes);
             if (req.Flag && !string.IsNullOrWhiteSpace(req.Note)) _cursorNotes[req.ItemId] = (req.Note.Trim(), Environment.TickCount64);
+            // The 0x002a that follows places the priced cursor item: the tab must be Public by then (KeepNotes).
+            if (req.Flag && player.TradeStashOpen && !player.Character.Ssf) KeepNotes(player, TradeStashOf(player));
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException) { }
         return Task.FromResult(false);
+    }
+
+    /// <summary>
+    /// Makes every visible Merchant Tab Public (LocalExile main keeps merchant tabs Public itself; this stays for older saves
+    /// on older builds). LocalExile (v0.6.1-beta, AccountStash.Place / AddStacked) drops the price note
+    /// of an item put into a tab that is not Public, so a price set in the dialog never reached the tab. New Merchant Tabs are
+    /// created Public; tabs from older saves are not (S→C 0x0136 flags 0x02 instead of 0x0a, live 2026-11-27). A price
+    /// set on an item already lying in the tab worked, which is why only the second try took.
+    /// </summary>
+    void KeepNotes(Player player, AccountStash trade)
+    {
+        foreach (var t in trade.Records(null))
+            if (!t.Hidden && !trade.IsPublic(t.Index) && trade.SetPublic(t.Index, true))
+                mod.Log($"merchant tab {t.Index} \"{t.Name}\" of {player.Character.Account ?? CharacterName(player)}: made Public, so price notes survive placing items");
     }
 
     /// <summary>The tick work: reads the character's Merchant Tab once a second and writes its snapshot when it changed.</summary>
@@ -56,6 +73,7 @@ sealed partial class MerchantShops(IModContext mod, PriceNotes notes, MerchantSa
         AccountStash trade;
         try { trade = TradeStashOf(player); }
         catch (InvalidOperationException) { return; } // SSF, refused by the stash itself
+        KeepNotes(player, trade);
         // Sales LE.trade carried out since the last look (phase B): tell this client before reading the tab again.
         await sales.Deliver(player, trade, key);
         var catalog = ItemsFor(player);
@@ -146,7 +164,7 @@ sealed partial class MerchantShops(IModContext mod, PriceNotes notes, MerchantSa
 
     /// <summary>The item as LE.trade reads it (le-trade/server/src/domain/game-item.ts): its base and mods by their game data
     /// ids, its name as the game shows it, and its states.</summary>
-    static JsonObject Describe(Item item, ItemCatalog catalog)
+    internal static JsonObject Describe(Item item, ItemCatalog catalog)
     {
         var type = catalog.ByHash(item.TypeHash);
         var mods = new JsonArray();
@@ -198,6 +216,8 @@ sealed partial class MerchantShops(IModContext mod, PriceNotes notes, MerchantSa
             ["synthesised"] = item.Synthesised,
             ["fractured"] = item.FracturedCount,
             ["stack"] = item.StackSize,
+            // A skill gem's level (from its experience), for its price; null for everything else.
+            ["gemLevel"] = type?.Class is { } cls && cls.Contains("Gem", StringComparison.Ordinal) ? catalog.GemLevel(item) : null,
             ["influences"] = influences,
             ["sockets"] = sockets,
             ["mods"] = mods,

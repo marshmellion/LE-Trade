@@ -111,11 +111,11 @@ test('uniques are refused until the le-trade-bridge mod exists', async () => {
   } finally { mod.stop() }
 })
 
-// P5 step 3: le-trade-bridge's ping, against a fake mod in data/le-trade.
+// P5 step 3: le-trade-bridge's ping, against a fake mod in data/mods/le-trade-bridge.
 import { BridgeClient } from '../src/domain/localexile.ts'
 test('le-trade-bridge ping: answer, not loaded, no answer', async () => {
   const root = mkdtempSync(join(tmpdir(), 'le-br-'))
-  const dir = join(root, 'data', 'le-trade')
+  const dir = join(root, 'data', 'mods', 'le-trade-bridge')
   const client = new BridgeClient(root, 600, 20)
   assert.match((await client.ping()).message, /not loaded/)
   mkdirSync(join(dir, 'requests'), { recursive: true }); mkdirSync(join(dir, 'replies'), { recursive: true })

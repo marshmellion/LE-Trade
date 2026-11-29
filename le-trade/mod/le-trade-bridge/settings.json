@@ -28,6 +28,33 @@
         "autostart": true
       }
     },
+    "performance": {
+      "type": "choice",
+      "default": "normal",
+      "options": [
+        {
+          "value": "low",
+          "label": "Low end (weak CPU or little RAM)"
+        },
+        {
+          "value": "normal",
+          "label": "Normal"
+        },
+        {
+          "value": "high",
+          "label": "High end"
+        },
+        {
+          "value": "custom",
+          "label": "Custom"
+        }
+      ],
+      "label": "Performance",
+      "description": "How much the market asks of this computer. Low end: about 15,000 offers, a smaller market, a slower tick, the server held to 768 MB of memory and 3 days of price history (for a weak CPU or 8 GB of RAM). Normal: up to 40,000 offers and a smaller market (most computers). High end: up to 100,000 offers late in the league and more sellers (about 1.4 GB of memory). Custom: set each value yourself (advanced view). Takes effect when the server next starts (the mod restarts it).",
+      "when": {
+        "autostart": true
+      }
+    },
     "maxOffers": {
       "type": "integer",
       "default": 100000,
@@ -36,8 +63,10 @@
       "label": "Max market offers",
       "description": "Caps how many generated offers the market keeps listed (at Market size 4 the League Phase asks for 10,000 on day 1 up to 100,000 late in the league). Fewer offers: less RAM and CPU per tick, a faster start, a smaller database, but fewer search results. Restock and unique copies shrink with it. A lower cap drops the surplus at the next server start.",
       "when": {
-        "autostart": true
-      }
+        "autostart": true,
+        "performance": "custom"
+      },
+      "advanced": true
     },
     "marketSize": {
       "type": "integer",
@@ -47,8 +76,10 @@
       "label": "Market size",
       "description": "How many players list on the market: every League Phase lists this many times its offers (1: 2,500 on day 1 up to 25,000 late; 4: 10,000 up to 100,000), restocks that much faster and lists that many more copies of each unique. Max market offers still caps it. Bigger: more to find, more RAM and a slower first start.",
       "when": {
-        "autostart": true
-      }
+        "autostart": true,
+        "performance": "custom"
+      },
+      "advanced": true
     },
     "marketSpeed": {
       "type": "integer",
@@ -96,7 +127,7 @@
     },
     "altArtOneIn": {
       "type": "integer",
-      "default": 100000,
+      "default": 3333,
       "min": 0,
       "max": 10000000,
       "label": "Alternate art: 1 in",
@@ -135,7 +166,8 @@
       "label": "Market tick (seconds)",
       "description": "How often the market runs: simulated buyers, restock, expiry, the living market and the database save. Longer: less CPU and fewer disk writes; sales still happen on time, only up to this many seconds later.",
       "when": {
-        "autostart": true
+        "autostart": true,
+        "performance": "custom"
       },
       "advanced": true
     },
@@ -147,17 +179,37 @@
       "label": "Living market round (minutes)",
       "description": "Every listed offer is valued again once in this many minutes (prices follow the league day and oversupply). Longer: less CPU per tick, prices follow the market more slowly. 0: off, offers keep their listed price.",
       "when": {
-        "autostart": true
+        "autostart": true,
+        "performance": "custom"
       },
       "advanced": true
     },
-    "marketConsole": {
-      "type": "bool",
-      "default": true,
-      "label": "Market console window",
-      "description": "Opens a console window with the LE.trade server that shows every sale on the market live: item, price, Fair Value, the simulated Buyer Type and the seller (for following the market simulation). Takes effect when the server next starts.",
+    "memoryLimitMb": {
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 16384,
+      "step": 256,
+      "unit": "MB",
+      "label": "Server memory limit (MB)",
+      "description": "The most memory the LE.trade server's JavaScript heap may use. 0: Node's own limit. Too low for the offer count and the server stops with an out-of-memory error in server.log: then lower Max market offers or raise this.",
       "when": {
-        "autostart": true
+        "autostart": true,
+        "performance": "custom"
+      },
+      "advanced": true
+    },
+    "historyDays": {
+      "type": "integer",
+      "default": 7,
+      "min": 1,
+      "max": 60,
+      "unit": "days",
+      "label": "Price history (days)",
+      "description": "How many days of hourly price history the market keeps (the price charts). Fewer: a smaller database.",
+      "when": {
+        "autostart": true,
+        "performance": "custom"
       },
       "advanced": true
     },
@@ -176,6 +228,13 @@
       "label": "Merchant window for buying",
       "description": "Faustus's \"Purchase Items\" opens the game's Merchant window (async trade). Off: the plain vendor window, if the Merchant window misbehaves.",
       "advanced": true
+    },
+    "clientRateLimitOff": {
+      "type": "bool",
+      "default": true,
+      "label": "Turn off the client's Trade Market rate limit",
+      "description": "The game client limits how often the Trade Market may search and fetch, and blocks with \"Rate limit exceeded\" before a request even reaches the server. On: the mod changes 5 bytes of LocalExile's own client copy, Client\\Game.patched.exe, so the limit never locks (Game.exe and Content.ggpk are not touched). Off: the original bytes go back. Takes effect at the next start of LocalExile (the client must not be running).",
+      "applies": "restart"
     },
     "lan": {
       "type": "bool",

@@ -8,8 +8,9 @@ import ItemIcon from '../shared/ItemIcon.vue'
 import ItemPopup from '../shared/ItemPopup.vue'
 import Masthead from '../shared/Masthead.vue'
 import NavTabs from '../shared/NavTabs.vue'
+import ChatDock from '../shared/ChatDock.vue'
 import Toasts from '../shared/Toasts.vue'
-import { ago, chooseProfile, onSales, refresh, session, startPolling, toast, walletText } from '../shared/session'
+import { ago, requireProfile, onSales, refresh, session, startPolling, toast } from '../shared/session'
 import ItemDialog from './ItemDialog.vue'
 import { EQUIP_ROWS, SLOT_NAMES, SLOTS, type SlotBox } from './slots'
 
@@ -130,7 +131,8 @@ onMounted(async () => {
   window.addEventListener('mousemove', move)
   window.addEventListener('mouseup', up)
   window.addEventListener('keydown', key)
-  if (!session.profile && !chooseProfile()) { location.href = '/trade'; return }
+  // Auto login (the character in game on this computer), else sign in / give a name.
+  if (!(await requireProfile())) { location.href = '/trade'; return }
   history.replaceState(null, '', `/account/inventory?profile=${encodeURIComponent(session.profile)}`)
   tradeData<{ id: string }[]>('leagues').then(l => { league.value = l[0]?.id ?? '' })
   tradeData<{ id: string; entries: { id: string; text: string }[] }[]>('static').then(s => { currencies.value = s.find(x => x.id === 'Currency')?.entries ?? [] })
@@ -155,7 +157,6 @@ function sideTab(t: string) { location.href = t === 'search' ? '/trade' : `/trad
         <div class="char-info">
           <div class="char-name">{{ session.profile }}</div>
           <div class="char-league">{{ league }} League</div>
-          <div class="char-wallet">{{ walletText(session.data?.wallet) }}</div>
         </div>
         <button type="button" class="btn char-refresh" :disabled="inv.loading" title="Reload" @click="changed">Refresh</button>
       </div>
@@ -221,6 +222,7 @@ function sideTab(t: string) { location.href = t === 'search' ? '/trade' : `/trad
         </div>
       </div>
     </div>
+    <ChatDock />
     <Toasts />
   </div>
 </template>
@@ -235,7 +237,6 @@ function sideTab(t: string) { location.href = t === 'search' ? '/trade' : `/trad
 }
 .char-name { color: var(--text-light); font-family: var(--font-caps); font-size: 20px; }
 .char-league { color: var(--text); font-family: var(--font-caps); font-size: 15px; }
-.char-wallet { color: #8b7a5e; font-size: 12px; }
 .char-refresh { margin-left: auto; }
 
 .inv-panels { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }

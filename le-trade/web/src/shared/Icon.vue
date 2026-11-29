@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Small line icons drawn for LE.trade (24x24, stroke = currentColor).
-defineProps<{ name: 'search' | 'history' | 'settings' | 'about' | 'plus' | 'down' | 'up' | 'close' | 'refresh' | 'copy' | 'target' | 'bag' | 'check' | 'chart' }>()
+defineProps<{ name: 'search' | 'history' | 'settings' | 'about' | 'plus' | 'down' | 'up' | 'close' | 'refresh' | 'copy' | 'target' | 'bag' | 'check' | 'chart' | 'coins' }>()
 </script>
 
 <template>
@@ -18,6 +18,7 @@ defineProps<{ name: 'search' | 'history' | 'settings' | 'about' | 'plus' | 'down
     <template v-else-if="name === 'target'"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></template>
     <template v-else-if="name === 'bag'"><path d="M5 8h14l-1 12H6Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></template>
     <template v-else-if="name === 'check'"><path d="m5 12 5 5 9-10" /></template>
+    <template v-else-if="name === 'coins'"><ellipse cx="9" cy="7" rx="5.5" ry="2.5" /><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V7" /><path d="M9.5 15.4c.9 1.2 3 2.1 5.5 2.1 3 0 5.5-1.1 5.5-2.5v-4c0-1.4-2.5-2.5-5.5-2.5" /><path d="M20.5 15v4c0 1.4-2.5 2.5-5.5 2.5S9.5 20.4 9.5 19v-3.6" /></template>
     <template v-else-if="name === 'chart'"><path d="M4 4v16h16" /><path d="m7 15 4-4 3 3 5-6" /></template>
   </svg>
 </template>

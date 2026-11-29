@@ -1,30 +1,16 @@
 <script setup lang="ts">
 // Page header: the LE.trade wordmark, and in the top-left corner the status bar
-// (Profile and wallet; on the trade page the League Phase and the divine rate).
-import { api } from './api'
-import { chooseProfile, refresh, session, toast, walletText } from './session'
+// (Profile; on the trade page the league day the market is on and the divine rate).
+import { computed } from 'vue'
+import LoginDialog from './LoginDialog.vue'
+import { chooseProfile, requireProfile, session } from './session'
 
-const props = defineProps<{ page: 'trade' | 'inventory' }>()
-const emit = defineEmits<{ marketChanged: []; showSales: [] }>()
+const props = defineProps<{ page: 'trade' | 'inventory' | 'wealth' }>()
+const emit = defineEmits<{ showSales: [] }>()
 
-async function setPhase(e: Event) {
-  try {
-    await api('PUT', '/api/le/phase', { phase: (e.target as HTMLSelectElement).value })
-    toast('League phase changed – market regenerated')
-    await refresh()
-    emit('marketChanged')
-  } catch (err) { toast((err as Error).message, 'error') }
-}
+/** The league day shown: the day the market is on now (whole days, as the game counts them). */
+const leagueDay = computed(() => Math.max(1, Math.floor(session.state?.day ?? Number(session.state?.phase.leagueDay ?? 1))))
 
-async function newLeague() {
-  if (!confirm('Start a new offline league? The market is regenerated with a new roll; your items, currency and listings stay.')) return
-  try {
-    await api('POST', '/api/le/league', {})
-    toast('New league started – market regenerated')
-    await refresh()
-    emit('marketChanged')
-  } catch (err) { toast((err as Error).message, 'error') }
-}
 void props
 </script>
 
@@ -33,20 +19,18 @@ void props
     <div class="status-bar">
       <div class="status-row">
         <template v-if="session.profile">
-          <span>Logged in as <a href="#" class="status-profile" title="Change profile" @click.prevent="chooseProfile()">{{ session.profile }}</a></span>
-          <span v-if="session.data" class="status-wallet">{{ walletText(session.data.wallet) }}</span>
+          <span>Logged in as <a href="#" class="status-profile" :title="session.fromGame ? 'Your character in game on this computer' : 'Change profile'" @click.prevent="chooseProfile()">{{ session.profile }}</a><span v-if="session.fromGame" class="status-game"> (in game)</span></span>
         </template>
-        <a v-else href="#" @click.prevent="chooseProfile()">Choose profile</a>
+        <a v-else href="#" @click.prevent="requireProfile()">{{ session.auth ? 'Log in' : 'Choose profile' }}</a>
       </div>
       <div class="status-row status-row-small">
         <template v-if="page === 'trade' && session.state">
-          <label>League phase:
-            <select class="status-select" :value="session.state.phase.id" @change="setPhase">
-              <option v-for="p in session.state.phases" :key="p.id" :value="p.id">{{ p.label }}</option>
-            </select>
-          </label>
-          <a href="#" title="New offline league: new meta prices, luck and first appearances" @click.prevent="newLeague">New league</a>
+          <span title="The day of the league the market is on now (in game: /letrade day <n> moves it)">League day: <b class="status-day">{{ leagueDay }}</b></span>
           <span>1 Divine = {{ Math.round(session.state.rates.divine ?? 0) }}c</span>
+        </template>
+        <template v-if="page === 'wealth'">
+          <a href="/trade">Back to Trade</a>
+          <span v-if="session.state">1 Divine = {{ Math.round(session.state.rates.divine ?? 0) }}c</span>
         </template>
         <template v-if="page === 'inventory'">
           <a href="/trade">Back to Trade</a>
@@ -59,6 +43,7 @@ void props
       <span class="wordmark-title">LE<span class="wordmark-dot">.</span>trade</span>
       <span class="wordmark-sub">Market of LocalExile</span>
     </a>
+    <LoginDialog v-if="session.loginOpen" />
   </header>
 </template>
 
@@ -78,8 +63,8 @@ void props
 .status-row-small { font-family: var(--font-caps); font-size: 14px; }
 .status-row a { color: #4aa3df; }
 .status-profile { font-weight: bold; }
-.status-wallet { color: #777; }
-.status-select { margin-left: 4px; color: #4aa3df; background: #111; border: 1px solid #333; font: 12px var(--font-body); }
+.status-game { color: #4dc64d; }
+.status-day { color: var(--text-light); font-weight: normal; }
 
 .wordmark { position: relative; display: flex; flex-direction: column; align-items: center; text-decoration: none !important; }
 .wordmark-crest {

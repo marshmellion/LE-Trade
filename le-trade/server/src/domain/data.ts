@@ -20,6 +20,8 @@ export interface ValuationTable {
   minPriceChaos: number
   grades: Record<Slot, Record<string, Grade>>
   synergies: { name: string; slot: Slot; requireMaxTier: number; require: string[]; factor: number }[]
+  /** Awakened supports poe.ninja has no rows for: the template gem's series x a factor per gem (gems.ts). */
+  awakenedGems?: { template: string; factor: [number, number] }
 }
 
 export interface SellingTable {
@@ -80,6 +82,8 @@ export interface GenerationTable {
   veiledGenericWeight?: number; runeEnchantChance?: number; unveiledShare?: number; clusterThemes?: Record<string, number>
   rareDoubleCorruptChance?: number
   recombinedChance?: number
+  /** Rares (identified, not corrupted) listed as a Mirror of Kalandra copy / as one half of a Beastcrafting split. */
+  mirroredRareChance?: number; splitRareChance?: number
   foilChance?: number
   foilKinds?: Record<string, number>
   influencedUniqueChance?: number

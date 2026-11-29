@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const [crafterFile, leData, aptDir = join(here, '..', '..', '..', 'awakened-poe-trade-master', 'renderer', 'public', 'data', 'en')] = process.argv.slice(2)
 if (!crafterFile || !leData) { console.error('usage: import-items <crafter.jsonl> <LocalExile data folder> [apt data/en]'); process.exit(1) }
-const OUT = join(here, '..', 'src', 'data', 'items')
+// LE_IMPORT_OUT: write somewhere else (merge-trinkets.ts takes only the trinket parts from such a run).
+const OUT = process.env.LE_IMPORT_OUT ?? join(here, '..', 'src', 'data', 'items')
 
 // ---------- inputs ----------
 type Line = Record<string, any>
@@ -240,6 +241,28 @@ for (const b of of('base')) {
   bases.push(base)
 }
 
+// ---------- Heist trinkets (client.db only: the crafter export has no Trinket base) ----------
+// Thief's Trinket: item class Trinket, mod domain 24 (Heist trinket), always corrupted; its prefixes and suffixes are the
+// domain's generation 1/2 mods, spawn-weighted by the base's tags like every other pool.
+for (const r of q("SELECT b.Id, b.Name, b.Width, b.Height, b.DropLevel, b.ModDomain FROM BaseItemTypes b JOIN ItemClasses c ON c._row = b.ItemClassesKey WHERE c.Id = 'Trinket'")) {
+  const icon = iconOf.get(r.Name), info = bit.get(r.Id)
+  if (!icon || !info || seenNames.has(r.Name)) continue
+  seenNames.add(r.Name)
+  const k = `domain:${r.ModDomain}`
+  if (!pools.has(k)) {
+    const ids = q(`SELECT Id FROM Mods WHERE Domain = ${r.ModDomain} AND GenerationType IN (1, 2)`).map(m => m.Id as string)
+    const entries: { mod: string; weight: number }[] = []
+    for (const id of ids) { const weight = modWeight(id, info.tags); if (weight > 0 && modById.has(id)) { entries.push({ mod: id, weight }); usedMods.add(id) } }
+    pools.set(k, entries)
+    // Tiers as the crafter catalog numbers them: per family, highest level = tier 1.
+    const byFamily = new Map<string, Line[]>()
+    for (const e of entries) { const m = modById.get(e.mod)!; const f = String(m.families[0] ?? m.id); if (!byFamily.has(f)) byFamily.set(f, []); byFamily.get(f)!.push(m) }
+    for (const list of byFamily.values()) list.sort((a, b) => b.level - a.level).forEach((m, i) => { m.tier = i + 1; m.tierCount = list.length })
+  }
+  bases.push({ id: r.Id, name: r.Name, class: 'Trinket', category: 'accessory.trinket', w: r.Width, h: r.Height, dropLevel: r.DropLevel,
+    req: { str: 0, dex: 0, int: 0 }, sockets: 0, quality: false, implicits: [], pool: k, icon, tags: info.tags, alwaysCorrupted: true })
+}
+
 // ---------- client.db extras: lab enchants, synthesis implicits, cluster jewels ----------
 const enchantUse = new Set<string>()
 /** Spawn-weighted list of client.db mods for a set of item tags (first matching spawn tag decides, as in the game). */
@@ -263,7 +286,7 @@ for (const b of bases) {
     if (!pools.has(k)) pools.set(k, weightedIds(enchantIds, b.tags))
     if (pools.get(k)!.length) { b.enchant = k; pools.get(k)!.forEach(e => enchantUse.add(e.mod)) }
   }
-  if (!b.category.startsWith('flask') && b.category !== 'tincture' && !/Cluster/.test(b.name)) {
+  if (!b.category.startsWith('flask') && b.category !== 'tincture' && b.category !== 'accessory.trinket' && !/Cluster/.test(b.name)) {
     const k = `synth:${b.tags.slice().sort().join(',')}`
     // Synthesis implicits have no spawn weights: those whose stats the base's own explicit pool can roll, lower tiers likelier.
     const own = new Set((pools.get(b.pool) ?? []).flatMap(e => (modById.get(e.mod)?.stats ?? []).map((s: Line) => s.id)))

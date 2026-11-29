@@ -1,6 +1,6 @@
 // An Item in the official API's item format (trade fetch and character-window), shared by both.
 import { baseByName, craftedLines, craftedOf, displayLines, enchantLines, explicitLines, explicitOf, fracturedLines, fracturedOf, implicitLines, mutatedLines, veiledLines } from '../domain/catalog.ts'
-import { gemByName } from '../domain/gems.ts'
+import { gemByName, gemXpRange } from '../domain/gems.ts'
 import type { Item, ItemMod } from '../domain/types.ts'
 import { generation } from '../domain/data.ts'
 
@@ -83,6 +83,7 @@ const SKILL_TEXT = 'Place into an item socket of the right colour to gain this s
 function gemJson(it: Item, league: string) {
   const g = gemByName.get(it.name)
   const level = it.gem?.level ?? 1, q = it.quality ?? 0
+  const xpRange = gemXpRange(g, level)
   const props: Prop[] = [{ name: (g?.tags ?? []).join(', '), values: [], displayMode: 0 }]
   props.push({ name: 'Level', values: [[`${level}${g && level >= g.maxLevel ? ' (Max)' : ''}`, 0]], displayMode: 0, type: 5 })
   if (g?.castTime && !g.support) props.push({ name: 'Cast Time', values: [[`${g.castTime.toFixed(2)} sec`, 0]], displayMode: 0 })
@@ -95,9 +96,13 @@ function gemJson(it: Item, league: string) {
     ...(g?.description ? { secDescrText: g.description } : {}),
     descrText: it.gem?.support ? SUPPORT_TEXT : SKILL_TEXT,
     ...(it.corrupted ? { corrupted: true } : {}),
+    // Below the maximum level: "Experience: have/next" with its progress bar (official additionalProperties, type 20).
+    ...(xpRange && it.gem?.xp != null ? { additionalProperties: [{ name: 'Experience', values: [[`${fmt(it.gem.xp)}/${fmt(xpRange.to)}`, 0]], displayMode: 2,
+      progress: Math.min(1, it.gem.xp / xpRange.to), type: 20 }] } : {}),
     extended: {},
   }
 }
+const fmt = (n: number) => n.toLocaleString('en-US')
 
 /** Official API item JSON (loosely typed: fields differ by item kind). */
 export type ApiItem = Record<string, any> & { icon: string }
@@ -132,6 +137,7 @@ export function itemJson(it: Item, league: string): ApiItem {
     ...(mutatedLines(it).length ? { mutatedMods: mutatedLines(it), mutated: true } : {}),
     ...(it.corrupted ? { corrupted: true } : {}),
     ...(it.mirrored ? { duplicated: true } : {}),
+    ...(it.split ? { split: true } : {}),
     // Foil uniques: the official API's foilVariation (index of the finish in generation.json foilKinds, from 1).
     ...(it.foil ? { foilVariation: foilIndex(it.foil) } : {}),
     ...(it.fractured ? { fractured: true } : {}),

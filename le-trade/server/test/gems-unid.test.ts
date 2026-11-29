@@ -38,11 +38,14 @@ test('generated gems are priced poe.ninja variants and render as gems', () => {
   assert.throws(() => toGiveSpec(generateGem(rng, week4)!), /gems cannot be given/)
 })
 
-test('an unidentified unique is worth the drop-weighted mean of its base, and hides its mods', () => {
+test('an unidentified unique is worth about the unique (its art shows which one), and hides its mods', () => {
   const rng = new Rng(2)
   const hh = rollUnique(rng, uniqueByName.get('Headhunter')!, week4)
   const unid = { ...hh, identified: false as const }
-  assert.ok(fairValueChaos(unid, week4) < fairValueChaos(hh, week4) / 50, 'unid Leather Belt is a cheap gamble')
+  // Not the mean of every unique on the base: that listed unidentified Magebloods for about 8c (2026-11-27).
+  assert.ok(fairValueChaos(unid, week4) > fairValueChaos(hh, week4) / 3, 'unid Headhunter is priced as a Headhunter')
+  const mb = rollUnique(rng, uniqueByName.get('Mageblood')!, week4)
+  assert.ok(fairValueChaos({ ...mb, identified: false }, week4) > 1000, 'unid Mageblood is not a cheap Heavy Belt')
   const j = itemJson(unid, 'Allflame')
   assert.equal(j.identified, false)
   assert.equal(j.name, '')

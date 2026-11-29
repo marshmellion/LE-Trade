@@ -46,6 +46,10 @@ test('the roll differs per seed and is stable for one seed', () => {
 
 test('the market keeps its league seed and New League rolls a new one', () => {
   const db = new DatabaseSync(':memory:')
+  // A fixed league seed: a Mageblood has a small chance on day 1 by design (supply.json, test above), so a random
+  // seed made this check fail now and then.
+  db.exec('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  db.prepare("INSERT INTO meta (key, value) VALUES ('leagueSeed', '1')").run()
   const m = new Market(db, new SimulatedInventory(db), new RateSource())
   const seed = m.leagueSeed
   m.setPhase('day1')

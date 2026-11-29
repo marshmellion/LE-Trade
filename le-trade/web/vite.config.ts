@@ -1,4 +1,5 @@
-// LE.trade's own web UI: two pages, the trade search (/trade/...) and the inventory (/account/inventory).
+// LE.trade's own web UI: three pages, the trade search (/trade/...), the inventory (/account/inventory) and the wealth
+// tracker (/account/wealth).
 // Built into web/dist and served by the LE.trade server; in development the server runs Vite as middleware.
 import { fileURLToPath } from 'node:url'
 import vue from '@vitejs/plugin-vue'
@@ -12,6 +13,6 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
-    rollupOptions: { input: { trade: page('trade'), inventory: page('inventory') } },
+    rollupOptions: { input: { trade: page('trade'), inventory: page('inventory'), wealth: page('wealth') } },
   },
 })

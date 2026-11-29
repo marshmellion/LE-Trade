@@ -15,13 +15,13 @@ namespace LeTrade.Bridge;
 /// only translates: data requests → <c>/api/trade/data/*</c>, search (0x1e2) → <c>/api/trade/search</c>, fetch (0x1e4) →
 /// <c>/api/trade/fetch</c> plus each listed item as a game item (0x01e5). Everything it sees and sends is logged, so the open
 /// points (which answer id, status values) can be read off one session. A mapping file
-/// <c>data/le-trade/market-map.json</c> (<c>{"0x01da": "/api/trade/data/items", …}</c>) overrides the guessed data mapping
+/// <c>data/mods/le-trade-bridge/market-map.json</c> (<c>{"0x01da": "/api/trade/data/items", …}</c>) overrides the guessed data mapping
 /// without a rebuild.
 /// </summary>
 sealed class MarketPanel(IModContext mod, Func<int> port, MarketPurchases purchases)
 {
     public static readonly ushort[] Requests = [0x01da, 0x01dc, 0x01e0, 0x01e2, 0x01e4, 0x01e6, 0x01e8, 0x01ea, 0x01ec];
-    static readonly string MapFile = Path.Combine("data", "le-trade", "market-map.json");
+    static readonly string MapFile = Path.Combine("data", "mods", "le-trade-bridge", "market-map.json");
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     uint _nextItemId = 0x78000000;
 
@@ -55,8 +55,12 @@ sealed class MarketPanel(IModContext mod, Func<int> port, MarketPurchases purcha
             case 0x01da or 0x01dc or 0x01e0:
             {
                 string? path = MapOf(id);
-                string json = path is null ? "{\"result\":[]}" : await Get(path);
-                await Answer(me, id, number, json);
+                if (path is null) { await Answer(me, id, number, "{\"result\":[]}"); break; }
+                // The client asks for items / stats / filters once when the Market opens and keeps what it gets: an empty
+                // list while LE.trade is still starting (a big market takes a while to fill) left the name search without
+                // suggestions for the whole session. So these wait for the server, in the background: the gateway handles
+                // a client's packets one after another, and blocking here would hold up everything else the player does.
+                _ = Task.Run(() => AnswerWhenUp(me, id, number, path));
                 break;
             }
             case 0x01e2:
@@ -145,6 +149,35 @@ sealed class MarketPanel(IModContext mod, Func<int> port, MarketPurchases purcha
         }
         catch (Exception e) when (e is IOException or JsonException) { mod.Log($"market: {MapFile}: {e.Message}"); }
         return DefaultMap.GetValueOrDefault(id);
+    }
+
+    /// <summary>How long a data request waits for a LE.trade server that is not up yet (starting, or restarting after a
+    /// settings change) before it answers an empty list.</summary>
+    static readonly TimeSpan StartupWait = TimeSpan.FromSeconds(120);
+
+    /// <summary>Answers a data request once LE.trade answers it: retries while the server refuses connections or times out.</summary>
+    async Task AnswerWhenUp(IPlayer me, ushort id, uint number, string path)
+    {
+        try
+        {
+            var until = DateTime.UtcNow + StartupWait;
+            int tries = 0;
+            string? json = null;
+            while (json is null)
+            {
+                tries++;
+                try { json = await Http.GetStringAsync($"http://127.0.0.1:{port()}{path}"); }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+                {
+                    if (DateTime.UtcNow >= until) { mod.Log($"market: GET {path}: {e.Message}; gave up after {tries} tries"); json = "{\"result\":[]}"; break; }
+                    if (tries == 1) mod.Log($"market: GET {path}: {e.Message}; waiting for LE.trade to start");
+                    await Task.Delay(1000);
+                }
+            }
+            if (tries > 1) mod.Log($"market: GET {path}: answered after {tries} tries");
+            await Answer(me, id, number, json);
+        }
+        catch (Exception e) { mod.Log($"market: 0x{id:x4} request {number} failed: {e}"); }
     }
 
     async Task<string> Get(string path)

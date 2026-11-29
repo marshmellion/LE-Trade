@@ -11,9 +11,11 @@
     "import:ninja": "tsx scripts/import-ninja.ts",
     "import:items": "tsx scripts/import-items.ts",
     "import:gems": "tsx scripts/import-gems.ts",
+    "merge:trinkets": "tsx scripts/merge-trinkets.ts",
     "import:affixes": "tsx scripts/import-affixes.ts",
     "fetch:exchange": "tsx scripts/fetch-exchange.ts",
     "import:exchange": "tsx scripts/import-exchange.ts",
+    "probe:filters": "tsx scripts/probe-filters.ts",
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {

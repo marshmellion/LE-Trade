@@ -124,6 +124,8 @@ test('affix-limit implicits hold: Composite Ring 6/0, Ratcheting Ring 0/6, Simpl
 test('increased explicit mod effect shows on the lines, the raw rolls stay for the game (Simplex Amulet +100%)', () => {
   let checked = 0
   for (const it of forced(17, 'Simplex Amulet', 200)) for (const m of it.mods) {
+    // An unrevealed Veiled affix has no catalog roll to compare.
+    if (m.veiled) continue
     const def = catalogMods.get(m.id)!
     def.stats.forEach((s, i) => assert.ok(m.values[i] >= Math.min(s.min, s.max) && m.values[i] <= Math.max(s.min, s.max), `${m.id} raw ${m.values[i]}`))
     assert.deepEqual(m.lines.map(l => l.text), renderMod(def, m.values.map(v => v * 2)).map(l => l.text), m.id)

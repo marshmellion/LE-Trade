@@ -14,7 +14,7 @@
   "DelveBootsAdditionalSpectre1_": 1
  },
  "altArt": {
-  "chance": 0.00001,
+  "chance": 0.0003,
   "rarities": ["unique"],
   "factor": [3, 12],
   "minDivines": [25, 400],

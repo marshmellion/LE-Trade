@@ -48,14 +48,13 @@ export function fairValueChaos(item: Item, phase: Phase): number {
   // Gems: poe.ninja price of their variant (level / quality / corrupted) at the league day.
   // League meta (league.ts): this league's builds make some gems, uniques and item categories dearer than in Allflame.
   if (item.rarity === 'gem') return Math.max(V.minPriceChaos, Math.round((gemPriceAt(item, phase.leagueDay) ?? V.minPriceChaos) * league().priceFactor(item.name)))
-  // Unidentified uniques sell for what the base could be: the drop-weighted mean of the uniques on that base.
-  // A gamble seller's unidentified unique: buyers know which unique it is and pay for its rolls' chance (curation.json
-  // gambleFactor x the unique's typical price).
-  if (item.rarity === 'unique' && item.identified === false && item.gamble) {
+  // Unidentified uniques: the unique's own art shows (item-json.ts, as in the game), so buyers know which unique it is
+  // and pay for its rolls' chance (curation.json gambleFactor x the unique's typical price). Valuing them as the mean of
+  // every unique on the base listed unidentified Magebloods (Heavy Belt) for about 8c.
+  if (item.rarity === 'unique' && item.identified === false) {
     const typical = baseFairValue({ ...item, identified: undefined }, phase) * league().priceFactor(item.name.replace(/^Foulborn /, ''))
     return Math.max(V.minPriceChaos, Math.round(typical * (curation.gambleFactor ?? 1)))
   }
-  if (item.rarity === 'unique' && item.identified === false) return Math.max(V.minPriceChaos, Math.round(unidUniqueValue(item.baseType, phase)))
   // Unidentified rares are bought as bases (a gamble on the hidden mods): the poe.ninja base price.
   if (item.rarity === 'rare' && item.identified === false) {
     const b = basePriceAt(item.baseType, Object.keys(item.influences ?? {}), item.ilvl, phase.leagueDay)
@@ -147,24 +146,6 @@ function linkValue(item: Item, phase: Phase): number {
   const most = Math.max(0, ...(item.sockets ?? []).map(g => g.length))
   const v = L?.[String(most)]
   return v ? v * phase.priceScale : 0
-}
-
-/** Drop-weighted mean price of the drop-enabled uniques on a base (what an unidentified one is worth). */
-const unidCache = new Map<string, number>()
-function unidUniqueValue(base: string, phase: Phase): number {
-  const key = `${league().seed}|${phase.id}|${phase.leagueDay}|${base}`
-  if (!unidCache.has(key)) { if (unidCache.size > 2000) unidCache.clear(); unidCache.set(key, unidUniqueMean(base, phase)) }
-  return unidCache.get(key)!
-}
-function unidUniqueMean(base: string, phase: Phase): number {
-  const options = catalogUniques.filter(u => u.base === base && (u.weight ?? 0) > 0)
-  if (!options.length) return V.minPriceChaos
-  let sum = 0, weights = 0
-  for (const u of options) {
-    const p = baseFairValue({ id: '', name: u.name, baseType: u.base, slot: 'unique', rarity: 'unique', ilvl: 84, w: u.w, h: u.h, meta: false, mods: [] }, phase) * league().priceFactor(u.name)
-    sum += u.weight! * p; weights += u.weight!
-  }
-  return sum / weights * (options.length > 1 ? X.unidUniqueFactor ?? 1 : 1)
 }
 
 function baseFairValue(item: Item, phase: Phase): number {

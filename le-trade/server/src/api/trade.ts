@@ -4,8 +4,8 @@ import { historyKey } from '../domain/history.ts'
 import { farmerLabel } from '../domain/farmers.ts'
 import type { FastifyInstance } from 'fastify'
 import { currencyTable } from '../domain/data.ts'
-import { catalogBases, catalogMods, computeStats, searchStats, pseudoIds } from '../domain/catalog.ts'
-import { catalogGems, gemByName } from '../domain/gems.ts'
+import { catalogBases, catalogMods, computeStats, resistanceCounts, searchStats, pseudoIds } from '../domain/catalog.ts'
+import { catalogGems, gemByName, gemXpPercent } from '../domain/gems.ts'
 import type { Market } from '../domain/market.ts'
 import { Exchange } from '../domain/exchange.ts'
 import { ninja } from '../domain/ninja.ts'
@@ -55,11 +55,11 @@ function typeMatches(it: Item, type: string, disc: string | undefined): boolean 
   if (g.name === type) return true
   return g.base === type && (disc ? g.disc === disc : !g.transfigured)
 }
-/** Unidentified items: only their implicits are searchable (explicit mods are hidden on the official site too). */
+/** Searchable stats per item. Unidentified items: only their implicits (explicit mods are hidden on the official site too). */
 const unidStats = new WeakMap<Item, Record<string, number>>()
 function statsOf(it: Item): Record<string, number> {
-  if (it.identified !== false) return it.stats ?? {}
-  if (!unidStats.has(it)) unidStats.set(it, computeStats({ ...it, mods: [] }))
+  // Identified: the saved stats, with the resistance counts redone (offers saved before 0.2.2 had them wrong).
+  if (!unidStats.has(it)) unidStats.set(it, it.identified !== false ? { ...it.stats, ...resistanceCounts(it.stats ?? {}) } : computeStats({ ...it, mods: [] }))
   return unidStats.get(it)!
 }
 const set = (v: number | null | undefined): v is number => v !== undefined && v !== null
@@ -93,14 +93,13 @@ function numeric(o: Offer, id: string): number {
     // Items without armour bases have no percentile; the old (pre-roll) items rolled at the top of the range.
     case 'base_defence_percentile': return it.props && (p.ar || p.ev || p.es || p.ward) ? it.basePercentile ?? 100 : 0
     case 'gem_level': return it.gem?.level ?? 0
-    // Gem experience is not modelled.
-    case 'gem_sockets': return 0
+    case 'gem_level_progress': return gemXpPercent(it)
   }
   return 0
 }
-const NUMERIC = new Set(['ilvl', 'quality', 'ar', 'ev', 'es', 'ward', 'block', 'damage', 'crit', 'aps', 'dps', 'pdps', 'edps', 'lvl', 'str', 'dex', 'int', 'sockets', 'links', 'base_defence_percentile', 'gem_level', 'gem_sockets'])
+const NUMERIC = new Set(['ilvl', 'quality', 'ar', 'ev', 'es', 'ward', 'block', 'damage', 'crit', 'aps', 'dps', 'pdps', 'edps', 'lvl', 'str', 'dex', 'int', 'sockets', 'links', 'base_defence_percentile', 'gem_level', 'gem_level_progress'])
 
-/** Yes/no misc filters: corrupted, mirrored, fractured, crafted, synthesised, veiled, enchanted, eldritch, alternate art and the influences are modelled; the rest are always "No". */
+/** Yes/no misc filters: corrupted, mirrored, split, fractured, crafted, synthesised, veiled, enchanted, eldritch, alternate art and the influences are modelled; the rest are always "No". */
 const BOOLEAN = new Set(['corrupted', 'mirrored', 'fractured_item', 'synthesised_item', 'crafted', 'enchanted', 'veiled', 'split',
   'shaper_item', 'elder_item', 'crusader_item', 'redeemer_item', 'hunter_item', 'warlord_item', 'searing_item', 'tangled_item', 'alternate_art', 'foil_variation'])
 
@@ -126,6 +125,7 @@ function flag(it: Item, id: string): boolean {
   if (id === 'synthesised_item') return !!it.synthesised
   if (id === 'veiled') return !!it.veiled
   if (id === 'mirrored') return !!it.mirrored
+  if (id === 'split') return !!it.split
   if (id === 'alternate_art') return !!it.altArt
   if (id === 'foil_variation' || id === 'foil_unique') return !!it.foil
   // Lab enchants count; a cluster jewel's passive count/theme is part of the base, as on the official site.
@@ -187,7 +187,8 @@ export function search(market: Market, body: SearchBody): string[] {
       if (!terms.every(t => hay.includes(t))) continue
     }
     if (category && !categoryMatches(categoryOf(it), category)) continue
-    if (rarity && (rarity === 'nonunique' ? rarityOf(it) === 'unique' : rarityOf(it) !== rarity)) continue
+    if (rarity && (rarity === 'nonunique' ? rarityOf(it) === 'unique'
+      : rarity === 'uniquefoil' ? rarityOf(it) !== 'unique' || !it.foil : rarityOf(it) !== rarity)) continue
     if (priceMinChaos !== undefined && o.priceChaos < priceMinChaos) continue
     if (priceMaxChaos !== undefined && o.priceChaos > priceMaxChaos) continue
     if (identified && (identified === 'false') !== (it.identified === false)) continue
@@ -269,7 +270,10 @@ export function toTradeResult(o: Offer, reserved?: { buyer: string; until: numbe
     item: itemJson(it, LEAGUE),
     // LE.trade extension, ignored by official clients
     le: {
-      fairValueChaos: o.fairValueChaos, priceChaos: o.priceChaos, seller: o.seller, slot: it.slot, rarity: rarityOf(it), historyKey: historyKey(it), ...(o.farmer ? { farmer: farmerLabel(o.farmer) } : {}), ...(it.special ? { special: it.special.label } : {}),
+      fairValueChaos: o.fairValueChaos, priceChaos: o.priceChaos, seller: o.seller, ...(o.seller ? { player: true } : {}), slot: it.slot, rarity: rarityOf(it), historyKey: historyKey(it), ...(o.farmer ? { farmer: farmerLabel(o.farmer) } : {}), ...(it.special ? { special: it.special.label } : {}),
+      // Gems have no game item yet (item-spec.ts) and Heist trinkets are untested in the game: the site says so instead
+      // of offering Travel to Hideout.
+      ...(it.rarity === 'gem' || it.category === 'accessory.trinket' ? { notInGame: true } : {}),
       ...(reserved ? { reserved: { by: reserved.buyer, until: new Date(reserved.until).toISOString() } } : {}),
     },
   }
@@ -389,7 +393,7 @@ export function registerTradeApi(app: FastifyInstance, market: Market, exchange:
       {
         id: 'misc_filters', title: 'Miscellaneous', hidden: true,
         filters: [
-          range('quality', 'Quality'), range('ilvl', 'Item Level'), range('gem_level', 'Gem Level'), range('gem_sockets', 'Gem Experience %'),
+          range('quality', 'Quality'), range('ilvl', 'Item Level'), range('gem_level', 'Gem Level'), range('gem_level_progress', 'Gem Experience %'),
           option('fractured_item', 'Fractured'), option('synthesised_item', 'Synthesised'), option('searing_item', 'Searing Exarch Item'),
           option('tangled_item', 'Eater of Worlds Item'), option('shaper_item', 'Shaper Item'), option('elder_item', 'Elder Item'),
           option('crusader_item', 'Crusader Item'), option('redeemer_item', 'Redeemer Item'), option('hunter_item', 'Hunter Item'),

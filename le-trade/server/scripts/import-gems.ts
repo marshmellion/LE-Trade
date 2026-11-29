@@ -29,6 +29,13 @@ for (const r of q('SELECT GrantedEffect, Level, PlayerLevelReq FROM GrantedEffec
   levels.get(r.GrantedEffect)!.set(r.Level, r.PlayerLevelReq)
 }
 
+// Experience per gem level (ItemExperiencePerLevel: the total a gem has on reaching that level), by experience type.
+const xpTables = new Map<number, number[]>()
+for (const r of q('SELECT ItemExperienceType, ItemCurrentLevel, Experience FROM ItemExperiencePerLevel ORDER BY ItemCurrentLevel')) {
+  if (!xpTables.has(r.ItemExperienceType)) xpTables.set(r.ItemExperienceType, [])
+  xpTables.get(r.ItemExperienceType)![r.ItemCurrentLevel - 1] = r.Experience
+}
+
 const COLOUR = ['', 'R', 'G', 'B', 'W']
 const out: Row[] = []
 const seen = new Set<string>()
@@ -44,15 +51,19 @@ for (const g of q(`SELECT sg.*, b.Name AS BaseName, b.Id AS BaseId FROM SkillGem
     const ge = granted.get(e.GrantedEffect)
     const lv = levels.get(e.GrantedEffect) ?? new Map()
     const support = !!g.IsSupport
+    const maxLevel = a.gem?.maxLevel ?? 20
+    const xp = (xpTables.get(g.ItemExperienceType) ?? []).slice(0, maxLevel)
     out.push({
       name, base: g.BaseName, id: g.BaseId, icon: (a.icon as string).replace('https://web.poecdn.com', ''),
       support, awakened: name.startsWith('Awakened '), vaal: !!a.gem?.vaal || name.startsWith('Vaal '), transfigured: !!a.tradeDisc,
       ...(a.tradeDisc ? { disc: a.tradeDisc } : {}),
-      maxLevel: a.gem?.maxLevel ?? 20, colour: COLOUR[g.GemColour] ?? 'W',
+      maxLevel, colour: COLOUR[g.GemColour] ?? 'W',
       attr: { str: g.StrengthRequirementPercent, dex: g.DexterityRequirementPercent, int: g.IntelligenceRequirementPercent },
       tags: json(e.GemTags).map(t => tagText.get(t)).filter(Boolean),
       // Player level needed at gem level 1, 2, … (the effect's level table).
       req: [...Array(25).keys()].map(i => lv.get(i + 1) ?? null),
+      // Total experience on reaching gem level 1, 2, … up to the maximum (the next level's entry is what the tooltip shows).
+      ...(xp.length > 1 && xp.every(x => typeof x === 'number') ? { xp } : {}),
       ...(ge?.CastTime ? { castTime: ge.CastTime / 1000 } : {}),
       description: support ? (e.SupportText as string) || '' : (active.get(ge?.ActiveSkill)?.Description as string) || '',
     })

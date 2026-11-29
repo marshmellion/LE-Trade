@@ -12,12 +12,12 @@ namespace LeTrade.Bridge;
 /// account's Merchant Tab with LocalExile's own async-trade storage (ADR 0005): the item leaves the tab, the price goes to
 /// the Earnings in the Price Note's currency, and the sale enters the Sales History. That works while the seller is offline
 /// (the stash is the account's, not the connection's). What the seller's client must see (the tab change, the history line,
-/// the new Earnings, "… has sold for …") waits in <c>data/le-trade/notices/</c> and goes out on that character's own tick,
+/// the new Earnings, "… has sold for …") waits in <c>data/mods/le-trade-bridge/notices/</c> and goes out on that character's own tick,
 /// at once when online, else at the next login.
 /// </summary>
 sealed class MerchantSales(IModContext mod, PriceNotes notes)
 {
-    static readonly string NoticeFolder = Path.Combine("data", "le-trade", "notices");
+    static readonly string NoticeFolder = Path.Combine("data", "mods", "le-trade-bridge", "notices");
     readonly ConcurrentDictionary<string, Lock> _noticeLocks = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>One sale to tell the seller's client about.</summary>

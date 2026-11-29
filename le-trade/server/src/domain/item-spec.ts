@@ -65,6 +65,7 @@ export function toGiveSpec(item: Item): GiveSpec {
   const states = [
     ...(item.corrupted ? ['corrupted'] : []),
     ...(item.mirrored ? ['mirrored'] : []),
+    ...(item.split ? ['split'] : []),
     ...(item.synthesised ? ['synthesised'] : []),
     ...INFLUENCES.filter(i => item.influences?.[i]),
   ]

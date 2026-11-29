@@ -1,0 +1,79 @@
+name: Bug report
+description: Something in LE.trade does not work (site, market, or the le-trade-bridge mod)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing LE.trade. Please check "Known limits" in the README and the open issues first.
+  - type: input
+    id: letrade_version
+    attributes:
+      label: LE.trade version
+      placeholder: "0.2.2"
+    validations:
+      required: true
+  - type: input
+    id: localexile_version
+    attributes:
+      label: LocalExile version
+      description: As shown in release.json or Waypoint
+      placeholder: "0.6.2-dev (main b46345409 or later)"
+    validations:
+      required: true
+  - type: dropdown
+    id: install_type
+    attributes:
+      label: Installed through
+      options:
+        - Waypoint
+        - Zip unpacked by hand
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: rate_limit
+    attributes:
+      label: "Setting \"Turn off the client's Trade Market rate limit\""
+      options:
+        - On (default)
+        - Off
+        - Don't know
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - In game - Trade Market panel / buying
+        - In game - Merchant Tab / earnings
+        - In game - Currency Exchange (Faustus)
+        - Site - search and filters
+        - Site - Wealth
+        - Site - sign-in / chat
+        - Market prices
+        - Startup / crash / performance
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: From logs/live-gateway.log, the mod's server.log, or the browser console (F12). Never attach auth.db or other save files.
+      render: text

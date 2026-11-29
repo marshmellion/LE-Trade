@@ -33,14 +33,14 @@ function rareName(rng: Rng, base: CatalogBase): string {
 /** How often each category appears in the market (equipment first). */
 const CATEGORY_WEIGHT: Record<string, number> = {
   'armour.chest': 10, 'armour.boots': 10, 'armour.gloves': 10, 'armour.helmet': 10, 'armour.shield': 6, 'armour.quiver': 3,
-  'accessory.amulet': 8, 'accessory.ring': 12, 'accessory.belt': 8, jewel: 8, 'jewel.abyss': 3, 'jewel.cluster': 4, flask: 4,
+  'accessory.amulet': 8, 'accessory.ring': 12, 'accessory.belt': 8, 'accessory.trinket': 1, jewel: 8, 'jewel.abyss': 3, 'jewel.cluster': 4, flask: 4,
 }
 const WEAPON_WEIGHT = 1.5
 
 export function slotOf(category: string): Slot {
   const m: Record<string, Slot> = {
     'armour.boots': 'boots', 'armour.gloves': 'gloves', 'armour.helmet': 'helmet', 'armour.chest': 'body', 'armour.shield': 'shield',
-    'armour.quiver': 'quiver', 'accessory.amulet': 'amulet', 'accessory.ring': 'ring', 'accessory.belt': 'belt', flask: 'flask',
+    'armour.quiver': 'quiver', 'accessory.amulet': 'amulet', 'accessory.ring': 'ring', 'accessory.belt': 'belt', 'accessory.trinket': 'trinket', flask: 'flask',
   }
   if (m[category]) return m[category]
   if (category.startsWith('jewel')) return 'jewel'
@@ -211,10 +211,11 @@ export function generateItem(rng: Rng, phase: Phase, forced?: Forced): Item {
     return true
   }
 
-  // Jewels hold at most 2 prefixes / 2 suffixes; other bases 3/3 unless their implicit says otherwise. Cluster jewels:
-  // passive count, jewel sockets and a theme as enchants; the theme's tag opens its notables in the explicit pool.
+  // Jewels and Heist trinkets hold at most 2 prefixes / 2 suffixes; other bases 3/3 unless their implicit says otherwise.
+  // Cluster jewels: passive count, jewel sockets and a theme as enchants; the theme's tag opens its notables in the
+  // explicit pool.
   const jewel = category.startsWith('jewel')
-  const side = jewel ? 2 : Infinity
+  const side = jewel || category === 'accessory.trinket' ? 2 : Infinity
   const cap: Caps = { pre: Math.min(side, rules.prefixes), suf: Math.min(side, rules.suffixes) }
   const magicCap: Caps = { pre: Math.min(1, cap.pre), suf: Math.min(1, cap.suf) }
   const enchants: ItemMod[] = []
@@ -355,7 +356,8 @@ export function generateItem(rng: Rng, phase: Phase, forced?: Forced): Item {
     if (e) enchants.push(rollMod(rng, e.def, 'implicit'))
   }
 
-  if (!magic && !normal && rng.next() < G.corruptedChance * craft) {
+  if (base.alwaysCorrupted) corrupted = true
+  else if (!magic && !normal && rng.next() < G.corruptedChance * craft) {
     corrupted = true
     // "Implicit Modifiers Cannot Be Changed" (experimental bases): a Vaal Orb leaves the implicit.
     if (!rules.locked && rng.next() < G.corruptImplicitChance) {
@@ -389,6 +391,12 @@ export function generateItem(rng: Rng, phase: Phase, forced?: Forced): Item {
   // Recombined (generation.json recombinedChance): a Recombinator-only mod for the item's class.
   if (!magic && !normal && !jewel && !corrupted && ilvl >= 68 && rng.next() < (G.recombinedChance ?? 0) * craft) recombine(rng, item)
   if (!magic && !normal && !fractured && !synthesised && !veiled && !corrupted && !jewel && ilvl >= 82 && rng.next() < (G.unidRareChance ?? 0)) item.identified = false
+  // Mirror service copies and Beastcrafting splits (generation.json mirroredRareChance / splitRareChance). A split item
+  // cannot be split again, a mirrored one cannot be modified (so neither can be split after mirroring, nor the reverse).
+  if (!magic && !normal && !corrupted && item.identified !== false) {
+    if (rng.next() < (G.mirroredRareChance ?? 0)) item.mirrored = true
+    else if (rng.next() < (G.splitRareChance ?? 0) * craft) item.split = true
+  }
   withAbyssSockets(item, base)
   rollCollectorValue(rng, item)
   item.props = computeProps(item, base)

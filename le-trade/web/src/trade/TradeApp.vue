@@ -3,6 +3,7 @@
 import { computed, onMounted, ref } from 'vue'
 import Masthead from '../shared/Masthead.vue'
 import NavTabs from '../shared/NavTabs.vue'
+import ChatDock from '../shared/ChatDock.vue'
 import Toasts from '../shared/Toasts.vue'
 import { startPolling } from '../shared/session'
 import ResultList from './ResultList.vue'
@@ -51,7 +52,6 @@ function openFromHistory(path: string) {
   void route()
 }
 
-function marketChanged() { if (results.searched) void runSearch({ push: false }) }
 
 onMounted(async () => {
   startPolling()
@@ -63,7 +63,7 @@ onMounted(async () => {
 
 <template>
   <div class="page">
-    <Masthead page="trade" @market-changed="marketChanged" />
+    <Masthead page="trade" />
     <NavTabs :active="tab" :search-href="searchHref" @tab="setTab" />
     <MarketNews />
     <main class="trade-main">
@@ -76,6 +76,7 @@ onMounted(async () => {
       <div v-else-if="!loadError" class="loading">Loading…</div>
     </main>
     <footer class="page-footer">LE.trade · local market for LocalExile</footer>
+    <ChatDock />
     <Toasts />
   </div>
 </template>

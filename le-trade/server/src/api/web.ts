@@ -1,5 +1,5 @@
 // Serves LE.trade's own web UI (le-trade/web, ADR 0004):
-// - /trade, /trade/* : the trade search page;  /account/inventory : the inventory page
+// - /trade, /trade/* : the trade search page;  /account/inventory : the inventory page;  /account/wealth : the wealth page
 // - production: the built files in web/dist;  development (--web-dev): Vite as middleware, with hot reload
 // - /gen/image/* : item and currency icons (game art) from a local mirror. A missing icon is fetched once from the
 //   official CDN and stored; with LE_CDN_OFFLINE=1 nothing is fetched. No other third-party file is served.
@@ -55,7 +55,7 @@ export function prefetchIcons(icons: (string | undefined)[], log: (m: string) =>
 }
 
 export async function registerWebUi(app: FastifyInstance, opts: { dev: boolean }): Promise<void> {
-  let page: (name: 'trade' | 'inventory', url: string) => Promise<string>
+  let page: (name: 'trade' | 'inventory' | 'wealth', url: string) => Promise<string>
 
   if (opts.dev) {
     app.log.info('web UI: starting Vite (development)')
@@ -87,11 +87,12 @@ export async function registerWebUi(app: FastifyInstance, opts: { dev: boolean }
     })
   }
 
-  const send = (name: 'trade' | 'inventory') => async (req: FastifyRequest, reply: FastifyReply) =>
+  const send = (name: 'trade' | 'inventory' | 'wealth') => async (req: FastifyRequest, reply: FastifyReply) =>
     reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(await page(name, req.url))
   app.get('/trade', send('trade'))
   app.get('/trade/*', send('trade'))
   app.get('/account/inventory', send('inventory'))
+  app.get('/account/wealth', send('wealth'))
 
   app.get('/gen/*', async (req, reply) => {
     const url = req.raw.url ?? ''

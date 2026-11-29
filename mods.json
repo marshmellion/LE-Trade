@@ -1,6 +1,6 @@
 {
   "version": 1,
   "mods": [
-    { "id": "le-trade-bridge", "name": "LE.trade Bridge", "description": "A local trade market: search, buy and sell equipment on a simulated league market in the browser or the in-game Trade Market panel, with items going straight into the game. Faustus's Currency Exchange trades every currency item at Path of Exile 3.29 prices for the league day, a little different each league.", "author": "LE.trade", "version": "0.2.1", "compatibleClientVersions": ["0.6.1-beta", "0.6.1-beta-letrade", "0.6.1-async"], "kind": "feature", "type": "project", "path": "le-trade/mod/le-trade-bridge", "depends": ["Game"], "settings": true }
+    { "id": "le-trade-bridge", "name": "LE.trade Bridge", "description": "A local trade market: search, buy and sell equipment on a simulated league market in the browser or the in-game Trade Market panel, with items going straight into the game. Faustus's Currency Exchange trades every currency item at Path of Exile 3.29 prices for the league day, a little different each league.", "author": "Woofeddd & LootSloot", "version": "0.2.2", "compatibleClientVersions": ["0.6.2-dev"], "kind": "feature", "type": "project", "path": "le-trade/mod/le-trade-bridge", "depends": ["Game"], "settings": true }
   ]
 }

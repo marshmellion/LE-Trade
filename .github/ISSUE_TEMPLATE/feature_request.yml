@@ -1,0 +1,40 @@
+name: Suggestion / price feedback
+description: An idea, or a price or market behaviour that feels wrong
+title: "[Suggestion]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        LE.trade runs offline: ideas that need live internet services while playing are out of scope.
+  - type: dropdown
+    id: category
+    attributes:
+      label: Area
+      options:
+        - Site / search
+        - Wealth
+        - Market prices / simulation
+        - Currency Exchange
+        - In game (le-trade-bridge)
+        - Sign-in / chat
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing or feels wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should it work?
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples (for prices)
+      description: Item, league day, LE.trade price and the price you expected.

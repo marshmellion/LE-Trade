@@ -8,26 +8,47 @@ using GameServer.Modding;
 
 namespace LeTrade.Bridge;
 
-/// <summary>The settings the player tunes in Waypoint (settings.json, ADR 0007).</summary>
-sealed record ServerChoices(bool Autostart, int Port, bool OpenBrowser, bool Lan, bool AsyncWindow, bool MarketConsole,
+/// <summary>The settings the player tunes in Waypoint (settings.json, ADR 0007). MarketConsole is a development switch
+/// with no declaration: the release never opens the Market console (npm run dev still does).</summary>
+sealed record ServerChoices(bool Autostart, int Port, bool OpenBrowser, bool Lan, bool AsyncWindow, bool MarketConsole = false,
     int MaxOffers = 100000, int TickSeconds = 5, int RevalueMinutes = 10, bool FaustusExchange = true, int MarketSize = 4,
-    int AltArtOneIn = 100000, int ReflectedOneIn = 1000, int BuggedOneIn = 35000, int FarmerPercent = 30, int CrafterPercent = 100,
-    int MarketSpeed = 1, int ReasonMinChaos = 10)
+    int AltArtOneIn = 3333, int ReflectedOneIn = 1000, int BuggedOneIn = 35000, int FarmerPercent = 30, int CrafterPercent = 100,
+    int MarketSpeed = 1, int ReasonMinChaos = 10, string Performance = "normal", int MemoryLimitMb = 0, int HistoryDays = 7,
+    bool ClientRateLimitOff = true)
 {
+    /// <summary>What the Performance profile sets; Custom takes the advanced values as they are.</summary>
+    public Tuned Effective => Performance.ToLowerInvariant() switch
+    {
+        "low" => new Tuned(MaxOffers: 15000, MarketSize: 1, TickSeconds: 10, RevalueMinutes: 30, MemoryLimitMb: 768, HistoryDays: 3),
+        "high" => new Tuned(MaxOffers: 100000, MarketSize: 4, TickSeconds: 5, RevalueMinutes: 10, MemoryLimitMb: 0, HistoryDays: 7),
+        "custom" => new Tuned(MaxOffers, MarketSize, TickSeconds, RevalueMinutes, MemoryLimitMb, HistoryDays),
+        _ => new Tuned(MaxOffers: 40000, MarketSize: 2, TickSeconds: 5, RevalueMinutes: 15, MemoryLimitMb: 0, HistoryDays: 7),
+    };
+
     /// <summary>The performance settings as one value: a running server with other ones is restarted (LeTradeServer.Ensure).</summary>
-    public string Tuning => FormattableString.Invariant(
-        $"{MaxOffers}/{TickSeconds}/{RevalueMinutes}/{MarketSize}/{AltArtOneIn}/{ReflectedOneIn}/{BuggedOneIn}/{FarmerPercent}/{CrafterPercent}/{MarketSpeed}/{ReasonMinChaos}");
+    public string Tuning
+    {
+        get
+        {
+            var t = Effective;
+            return FormattableString.Invariant(
+                $"{t.MaxOffers}/{t.TickSeconds}/{t.RevalueMinutes}/{t.MarketSize}/{t.MemoryLimitMb}/{t.HistoryDays}/{AltArtOneIn}/{ReflectedOneIn}/{BuggedOneIn}/{FarmerPercent}/{CrafterPercent}/{MarketSpeed}/{ReasonMinChaos}");
+        }
+    }
 }
+
+/// <summary>The values a Performance profile decides.</summary>
+sealed record Tuned(int MaxOffers, int MarketSize, int TickSeconds, int RevalueMinutes, int MemoryLimitMb, int HistoryDays);
 
 /// <summary>
 /// Starts the LE.trade server that ships in the mod's <c>server/</c> folder with LocalExile's own Node (ADR 0007), so the player
 /// needs no shell. It runs while the Gateway runs: a job object ends it with the Gateway, a crash included. A mod reload keeps
-/// a running server of the same bundle and settings (<c>data/le-trade/server.json</c>), so the market does not restart on
+/// a running server of the same bundle and settings (<c>data/mods/le-trade-bridge/server.json</c>), so the market does not restart on
 /// every build.
 /// </summary>
 sealed class LeTradeServer
 {
-    static readonly string Root = Path.Combine("data", "le-trade");
+    static readonly string Root = Path.Combine("data", "mods", "le-trade-bridge");
     static readonly string StateFile = Path.Combine(Root, "server.json");
     /// <summary>What the server keeps (database, icon mirror, log): LocalExile's place for a mod's data, which an update keeps.</summary>
     static readonly string DataDir = Path.Combine("data", "mods", "le-trade-bridge");
@@ -89,6 +110,9 @@ sealed class LeTradeServer
             // Not the mod's folder: a process's working folder cannot be replaced, and a mod build overwrites that one.
             WorkingDirectory = Path.GetFullPath(DataDir),
         };
+        var tuned = _choices.Effective;
+        // Server memory limit (Performance profile or Custom): Node's heap cap, before the script.
+        if (tuned.MemoryLimitMb > 0) info.ArgumentList.Add(FormattableString.Invariant($"--max-old-space-size={tuned.MemoryLimitMb}"));
         info.ArgumentList.Add(_bundle);
         string here = Path.GetFullPath(".");
         info.Environment["LE_BRIDGE"] = "localexile";
@@ -99,11 +123,13 @@ sealed class LeTradeServer
         info.Environment["HOST"] = _choices.Lan ? "0.0.0.0" : "127.0.0.1";
         // The Market console: a window of its own showing the market simulation's sales live (le-cli watch).
         info.Environment["LE_MARKET_CONSOLE"] = _choices.MarketConsole ? "1" : "0";
-        // Performance settings (server: market.ts LE_MAX_OFFERS, data.ts LE_TICK_SECONDS / LE_REVALUE_MINUTES).
-        info.Environment["LE_MAX_OFFERS"] = _choices.MaxOffers.ToString(CultureInfo.InvariantCulture);
+        // Performance settings (server: market.ts LE_MAX_OFFERS, data.ts LE_TICK_SECONDS / LE_REVALUE_MINUTES,
+        // history.ts LE_HISTORY_DAYS), from the Performance profile.
+        info.Environment["LE_MAX_OFFERS"] = tuned.MaxOffers.ToString(CultureInfo.InvariantCulture);
         // Market size (data.ts LE_STOCK_SCALE): the phases' offers, restock and unique copies times this.
-        info.Environment["LE_STOCK_SCALE"] = _choices.MarketSize.ToString(CultureInfo.InvariantCulture);
-        info.Environment["LE_TICK_SECONDS"] = _choices.TickSeconds.ToString(CultureInfo.InvariantCulture);
+        info.Environment["LE_STOCK_SCALE"] = tuned.MarketSize.ToString(CultureInfo.InvariantCulture);
+        info.Environment["LE_TICK_SECONDS"] = tuned.TickSeconds.ToString(CultureInfo.InvariantCulture);
+        info.Environment["LE_HISTORY_DAYS"] = tuned.HistoryDays.ToString(CultureInfo.InvariantCulture);
         // Rare finds and who lists (data.ts: specials.json chances, farmers.json share and crafter weights).
         info.Environment["LE_ALTART_ONE_IN"] = _choices.AltArtOneIn.ToString(CultureInfo.InvariantCulture);
         info.Environment["LE_REFLECTED_ONE_IN"] = _choices.ReflectedOneIn.ToString(CultureInfo.InvariantCulture);
@@ -113,7 +139,7 @@ sealed class LeTradeServer
         // Market time: x real time (0 = stopped); what a listing above this many chaos needs a reason for (0 = never).
         info.Environment["LE_CLOCK_SPEED"] = _choices.MarketSpeed.ToString(CultureInfo.InvariantCulture);
         info.Environment["LE_REASON_MIN_CHAOS"] = _choices.ReasonMinChaos.ToString(CultureInfo.InvariantCulture);
-        info.Environment["LE_REVALUE_MINUTES"] = _choices.RevalueMinutes.ToString(CultureInfo.InvariantCulture);
+        info.Environment["LE_REVALUE_MINUTES"] = tuned.RevalueMinutes.ToString(CultureInfo.InvariantCulture);
         // The rates liveeconomy publishes to the Gateway (ExchangeRateStore.File); without them LE.trade uses poe.ninja's.
         string rates = Path.GetFullPath(Path.Combine("data", "currency-exchange-rates.json"));
         if (File.Exists(rates)) info.Environment["LE_RATES_FILE"] = rates;

@@ -47,7 +47,7 @@ const GAME_SALE_RETRY_MS = 60_000
 /** expiresAt of a Listing that never expires (JSON has no Infinity). */
 const NEVER = Number.MAX_SAFE_INTEGER
 
-/** One account's Merchant Tab in one league, as the le-trade-bridge mod writes it (data/le-trade/merchant/). */
+/** One account's Merchant Tab in one league, as the le-trade-bridge mod writes it (data/mods/le-trade-bridge/merchant/). */
 export interface MerchantSnapshot {
   account: string; league: string; character: string
   /** The visible tabs in button order (older mod versions sent none). */

@@ -14,7 +14,14 @@ import { selling } from './domain/data.ts'
 import { Market } from './domain/market.ts'
 import { Exchange } from './domain/exchange.ts'
 import { RateSource } from './domain/rates.ts'
-import { BridgeClient, MerchantFeed, WaypointToolsGiver } from './domain/localexile.ts'
+import { BridgeClient, GamePlayers, MerchantFeed, StashFeed, WaypointToolsGiver } from './domain/localexile.ts'
+import { registerAuth } from './api/auth.ts'
+import { AuthSessions, GameAccounts } from './domain/auth.ts'
+import { WealthTracker } from './domain/wealth.ts'
+import { registerWealthApi } from './api/wealth.ts'
+import { Chat } from './domain/chat.ts'
+import { registerChatApi } from './api/chat.ts'
+import { jonathanOnFirstMirror } from './domain/jonathan.ts'
 import { DB_FILE } from './paths.ts'
 import { runCli } from './dev/le-cli.ts'
 import { openMarketConsole } from './dev/open-console.ts'
@@ -49,16 +56,29 @@ if (process.env.LE_CLOCK_SPEED !== undefined && market.metaGet('clockSetting') !
 }
 market.onEvent = e => console.log(`[market] ${e.label}: ${e.headline} (${Math.round((e.end - e.start) / 3_600_000)} h)`)
 let mod: BridgeClient | null = null
+let players: GamePlayers | null = null
+let accounts: GameAccounts | null = null
+// The Wealth page: net worth of each account (game) or Profile (simulated), recorded every minute.
+const wealth = new WealthTracker(db, market, bridge, rates, LEAGUE)
+// Market chat, and Jonathan Rogers, who writes to a player the first time their worth reaches a Mirror.
+const chat = new Chat(db)
+wealth.onFirstMirror = r => { jonathanOnFirstMirror(chat, r); app.log.info(`wealth: ${r.owner} reached a Mirror, Jonathan Rogers wrote to ${r.character}`) }
 if (process.env.LE_BRIDGE === 'localexile') {
   const dir = process.env.LE_LOCALEXILE_DIR ?? 'C:/Games/LocalExile 3.29.0/LocalExile'
   market.giver = new WaypointToolsGiver(dir)
   mod = new BridgeClient(dir)
+  // Auto login: a browser on the machine a character plays from is that character.
+  players = new GamePlayers(dir, mod)
+  // Sign-in with the LocalExile account (its auth.db and characters.db, read-only).
+  accounts = new GameAccounts(dir)
   const pong = await mod.ping()
   app.log.info(`le-trade-bridge: ${pong.ok ? `v${pong.data?.version}, in game: ${pong.data?.inGame.join(', ') || 'nobody'}` : pong.message}`)
   app.log.info(`purchases go into the game through waypoint-tools in ${dir} (${await market.giver.available() ? 'running' : 'not running now'})`)
   // Merchant Tab Listings (ASYNC-TRADE.md phase A): the mod's snapshots of each account's Merchant Tab.
   const feed = new MerchantFeed(dir, s => market.syncMerchantTab(s), keys => market.dropMerchantTabsExcept(keys), m => app.log.info(m))
   await feed.start()
+  // The Wealth page: the mod's snapshots of each account's personal stash, inventory, gold and earnings.
+  await new StashFeed(dir, s => wealth.setSnapshot(s), m => app.log.info(m)).start()
   // Phase B: a simulated buyer's sale of a Merchant Tab Listing is carried out in the game first.
   const client = mod
   market.sellInGame = async (o, buyer) => {
@@ -72,13 +92,19 @@ if (process.env.LE_DAY) market.setPhase(`day:${process.env.LE_DAY}`)
 if (process.env.LE_DAY_MINUTES) market.setClock(Number(process.env.LE_DAY_MINUTES))
 app.log.info(`market stock ready: ${market.offers.size} offers (${market.phase.label}) in ${Date.now() - started} ms`)
 setInterval(() => market.tick(), selling.tickSeconds * 1000).unref()
+setInterval(() => { try { wealth.tick() } catch (e) { app.log.warn(`wealth: ${(e as Error).message}`) } }, 60_000).unref()
 // Ctrl+C / stop: the last seconds of the market are saved too (a killed process loses at most one tick).
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => { try { market.save(); db.close() } finally { process.exit(0) } })
 
 const exchange = new Exchange(rates, bridge)
+// Sign-in first: its hook guards the Profile routes registered below.
+registerAuth(app, { accounts, sessions: new AuthSessions(db), players })
 registerTradeApi(app, market, exchange)
 registerLeApi(app, market, bridge, rates, exchange, mod)
 registerCharacterWindow(app, market, bridge)
+registerWealthApi(app, wealth)
+// Market chat: global channel and DMs between Profiles.
+registerChatApi(app, chat)
 await registerWebUi(app, { dev: process.argv.includes('--web-dev') })
 app.log.info(`trade UI at /trade/search/${LEAGUE}`)
 

@@ -36,7 +36,7 @@ Item and currency icons (game art) are the only third-party files: they are fetc
 | `LE_LOCALEXILE_DIR` | `C:/Games/LocalExile 3.29.0/LocalExile` | the LocalExile folder (its `data/waypoint-tools/`) |
 | `LE_DAY` | – | Dev: start at any league day (e.g. `7.5`); days between the named phases are interpolated |
 | `LE_DAY_MINUTES` | – | Dev: League Clock, real minutes per league day (the day runs on by itself) |
-| `LE_MARKET_CONSOLE` | on with `npm run dev`, else off | `1`: opens the Market console window on start (one per port); `0`: never. The mod sets it from its "Market console window" setting |
+| `LE_MARKET_CONSOLE` | on with `npm run dev`, else off | `1`: opens the Market console window on start (one per port); `0`: never. The mod always sets `0` (a development tool, not part of a release) |
 | `LE_STOCK_SCALE` | 1 | market size: every phase lists this many times its offers, restocks that much faster and lists that many more copies of each unique (the mod sets it from "Market size", default 4) |
 | `LE_MAX_OFFERS` / `LE_TICK_SECONDS` / `LE_REVALUE_MINUTES` | – | performance: cap of generated offers, market tick, living market round (the mod sets them from its settings) |
 | `LE_SALES_LOG` | 500 | Dev: how many recent sales the sales log keeps (in memory) |
@@ -71,7 +71,7 @@ Item and currency icons (game art) are the only third-party files: they are fetc
 
 ## Dev commands
 
-The **Market console** opens by itself with the server (`npm run dev`, and from the mod): a window that shows every sale live — item, price, ×Fair Value, how long it was listed, the Buyer Type and the seller — plus a summary per minute. Closed by accident: `npm run le -w server -- watch`, or `POST /api/le/dev/console`.
+The **Market console** (development tool) opens by itself with `npm run dev`, never from the mod: a window that shows every sale live — item, price, ×Fair Value, how long it was listed, the Buyer Type and the seller — plus a summary per minute. Closed by accident: `npm run le -w server -- watch`, or `POST /api/le/dev/console`.
 
 ```
 npm run le -w server -- sales [--limit 30] [--kind simulated|listing|profile|game] [--follow]   # who bought what, from whom, at which price

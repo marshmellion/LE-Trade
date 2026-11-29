@@ -70,5 +70,6 @@ test('every unique converts and names itself', () => {
   check(items, 'uniques')
   for (const it of items) assert.equal(toGiveSpec(it).unique, it.name.replace(/^Foulborn /, ''))
   if (notCraftable.size) console.log(`not craftable (needs le-trade-bridge): ${[...notCraftable].join(', ')}`)
-  assert.ok([...notCraftable].every(b => b.startsWith('Metadata/Items/Tinctures/')), `unexpected non-craftable bases: ${[...notCraftable]}`)
+  // Tinctures and Heist trinkets are not in the crafter export; the le-trade-bridge path gives them (trinkets untested in game).
+  assert.ok([...notCraftable].every(b => b.startsWith('Metadata/Items/Tinctures/') || b.startsWith('Metadata/Items/Trinkets/')), `unexpected non-craftable bases: ${[...notCraftable]}`)
 })

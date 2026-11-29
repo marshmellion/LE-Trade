@@ -210,7 +210,7 @@ sealed class MarketPurchases(IModContext mod, PriceNotes notes, MerchantSales sa
 
     // ---- Where Faustus stands ----
 
-    static readonly string FaustusFile = Path.Combine("data", "le-trade", "faustus-cells.json");
+    static readonly string FaustusFile = Path.Combine("data", "mods", "le-trade-bridge", "faustus-cells.json");
     readonly Lock _faustusLock = new();
 
     static string FaustusKey(ushort area, string owner) => $"{area:x4}@{owner.ToLowerInvariant()}";

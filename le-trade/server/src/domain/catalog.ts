@@ -22,6 +22,8 @@ export interface CatalogBase {
   pool: string
   /** false: the base only exists as a unique (Timeless Jewel, Talismans …); never generated as Normal/Magic/Rare. */
   rare?: false
+  /** Every copy is corrupted (Heist trinkets): no Vaal Orb outcome, no corruption implicit. */
+  alwaysCorrupted?: true
   rareReason?: string
   armour?: { ar: [number, number]; ev: [number, number]; es: [number, number]; ward: [number, number] }
   block?: number
@@ -272,6 +274,14 @@ const PSEUDO: [string, [string, number][]][] = [
 /** Every pseudo stat computeStats can fill in. */
 export const pseudoIds = new Set<string>(['pseudo.pseudo_count_elemental_resistances','pseudo.pseudo_count_resistances','pseudo.pseudo_increased_rarity','pseudo.pseudo_number_of_affix_mods','pseudo.pseudo_number_of_empty_affix_mods','pseudo.pseudo_number_of_empty_prefix_mods','pseudo.pseudo_number_of_empty_suffix_mods','pseudo.pseudo_number_of_prefix_mods','pseudo.pseudo_number_of_suffix_mods','pseudo.pseudo_total_all_attributes','pseudo.pseudo_total_all_elemental_resistances','pseudo.pseudo_total_chaos_resistance','pseudo.pseudo_total_cold_resistance','pseudo.pseudo_total_dexterity','pseudo.pseudo_total_elemental_resistance','pseudo.pseudo_total_energy_shield','pseudo.pseudo_total_fire_resistance','pseudo.pseudo_total_intelligence','pseudo.pseudo_total_life','pseudo.pseudo_total_lightning_resistance','pseudo.pseudo_total_mana','pseudo.pseudo_total_resistance','pseudo.pseudo_total_strength'])
 
+/** "# total (Elemental) Resistances" from the pseudo totals, as the official site counts them: dual and all-elemental
+ *  lines count for each element they grant. Also fills in stats saved before the count was right. */
+export function resistanceCounts(stats: Record<string, number>): Record<string, number> {
+  const ele = ['fire', 'cold', 'lightning'].filter(e => (stats[`pseudo.pseudo_total_${e}_resistance`] ?? 0) > 0).length
+  const res = ele + ((stats['pseudo.pseudo_total_chaos_resistance'] ?? 0) > 0 ? 1 : 0)
+  return { ...(ele ? { 'pseudo.pseudo_count_elemental_resistances': ele } : {}), ...(res ? { 'pseudo.pseudo_count_resistances': res } : {}) }
+}
+
 /** Map of trade stat id -> value for search: explicit and implicit lines plus pseudo totals. */
 export function computeStats(item: Item): Record<string, number> {
   const out: Record<string, number> = {}
@@ -291,10 +301,7 @@ export function computeStats(item: Item): Record<string, number> {
     for (const [id, f] of parts) t += (both.get(id.slice(id.indexOf('.') + 1)) ?? 0) * f
     if (t) add(pid, Math.floor(t))
   }
-  const ele = ['3372524247', '4220027924', '1671376347'].filter(h => both.has(h)).length
-  if (ele) add('pseudo.pseudo_count_elemental_resistances', ele)
-  const res = ele + (both.has('2923486259') ? 1 : 0)
-  if (res) add('pseudo.pseudo_count_resistances', res)
+  Object.assign(out, resistanceCounts(out))
   const ms = item.mods ?? []
   const pre = ms.filter(m => m.kind === 'prefix').length, suf = ms.filter(m => m.kind === 'suffix').length
   if (item.rarity !== 'unique') {

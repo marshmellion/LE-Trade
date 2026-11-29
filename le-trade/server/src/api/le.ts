@@ -45,7 +45,8 @@ export function registerLeApi(app: FastifyInstance, market: Market, bridge: Inve
 
   app.get('/api/le/state', async () => ({
     game: market.giver ? { connected: await market.giver.available(), bridge: mod ? await mod.ping() : null } : null,
-    phase: market.phase, phases: phaseTable.phases.map(p => ({ id: p.id, label: p.label })),
+    // day: the league day now (fractional, moves with the League Clock); phases: the named ones to jump to, with their day.
+    phase: market.phase, day: market.leagueDayAt(Date.now()), phases: phaseTable.phases.map(p => ({ id: p.id, label: p.label, leagueDay: p.leagueDay })),
     rates: rates.all(), ratesSource: rates.source, ratesLeague: rates.league,
     offers: market.offers.size, profiles: bridge.listProfiles(),
   }))

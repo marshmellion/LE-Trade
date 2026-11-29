@@ -1,7 +1,7 @@
 // Domain types. Names follow GLOSSARY.md.
 
 /** Valuation group of a rare item. */
-export type Slot = 'boots' | 'gloves' | 'helmet' | 'body' | 'amulet' | 'ring' | 'belt' | 'weapon' | 'shield' | 'quiver' | 'jewel' | 'flask'
+export type Slot = 'boots' | 'gloves' | 'helmet' | 'body' | 'amulet' | 'ring' | 'belt' | 'weapon' | 'shield' | 'quiver' | 'jewel' | 'flask' | 'trinket'
 /** Rares use a Slot; uniques are valued from poe.ninja and use 'unique'. */
 export type ItemSlot = Slot | 'unique' | 'gem'
 export type Grade = 'A' | 'C' | 'B'
@@ -30,7 +30,9 @@ export interface Item {
   /** False: listed unidentified (explicit mods hidden on the trade site, not searchable by them). */
   identified?: false
   /** Skill / support gem: level, transfigured, support (quality is `quality`). */
-  gem?: { level: number; support: boolean; transfigured: boolean; variant: string }
+  /** Skill / support gem: level, transfigured, support (quality is `quality`); xp = its total experience (below the
+   *  maximum level only: the tooltip's "Experience x/y", y = the next level's total from gems.json `xp`). */
+  gem?: { level: number; support: boolean; transfigured: boolean; variant: string; xp?: number }
   /** Trade category id (e.g. armour.boots); uniques carry it, rares derive it from slot. */
   category?: string
   /** poe.ninja variant of a unique (e.g. "2 Jewels"), empty if none. */
@@ -85,10 +87,12 @@ export interface Item {
   comboMinDivines?: number
   /** Elevated influence mods: the floor in divines for their count (reasons.ts). */
   elevatedMinDivines?: number
-  /** An unidentified unique sold as a gamble on its rolls (a gamble seller's): valued as that unique, not as its base. */
+  /** An unidentified unique from a gamble seller (often in bulk). Valued like every unidentified unique: as that unique. */
   gamble?: boolean
   /** Mirrored (Mirror of Kalandra copy or a Reflecting Mist half): cannot be modified. */
   mirrored?: boolean
+  /** Split by a Beastcrafting recipe (Split an item into two): cannot be split again. */
+  split?: boolean
   /** Alternate art (race / event reward copy). */
   altArt?: boolean
   /** A special listing (specials.ts): what the site says about it, its Fair Value factor and floor in divines. */

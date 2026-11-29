@@ -1,7 +1,7 @@
 // What both pages share: the active Profile (the player name, kept in localStorage), the market state
 // (League Phase, rates) and the Profile's wallet and sales, polled from the server; plus toasts.
 import { reactive } from 'vue'
-import { api, profileUrl, type LeState, type Profile } from './api'
+import { api, auth, profileUrl, type LeState, type Profile } from './api'
 
 const KEY = 'le.profile'
 export const PROFILE_RE = /^[A-Za-z0-9_\- ]{1,32}$/
@@ -17,6 +17,15 @@ export interface Toast { id: number; text: string; kind: 'success' | 'error' | '
 
 export const session = reactive({
   profile: readProfile(),
+  /** Signed in as the character in game on this machine (auto login); then the name is not changed by hand. */
+  fromGame: false,
+  /** Sign-in with the LocalExile account is on (game mode): a Profile is one of the signed-in account's characters. */
+  auth: false,
+  /** The signed-in LocalExile account and the Profiles it may use (its characters, then itself). */
+  account: null as string | null,
+  profiles: [] as string[],
+  /** The sign-in dialog (LoginDialog.vue) is open. */
+  loginOpen: false,
   state: null as LeState | null,
   data: null as Profile | null,
   toasts: [] as Toast[],
@@ -29,8 +38,10 @@ export function toast(text: string, kind: Toast['kind'] = 'success', ms = 3500) 
   setTimeout(() => { session.toasts.splice(session.toasts.indexOf(t), 1) }, ms)
 }
 
-/** Asks for the player name; false when cancelled or invalid. */
+/** Asks for the player name; false when cancelled or invalid. With sign-in on, opens the sign-in dialog instead. */
 export function chooseProfile(): boolean {
+  if (session.auth) { session.loginOpen = true; return !!session.profile }
+  if (session.fromGame) { toast(`Signed in as ${session.profile}, your character in game on this computer`, 'info'); return true }
   const name = (prompt('Character name (profile):', session.profile) || '').trim()
   if (!PROFILE_RE.test(name)) {
     if (name) toast('Use 1–32 letters, digits, spaces, "-" or "_"', 'error')
@@ -42,6 +53,57 @@ export function chooseProfile(): boolean {
   return true
 }
 export const ensureProfile = () => !!session.profile || chooseProfile()
+
+const loginWaiters: ((ok: boolean) => void)[] = []
+auth.onUnauthorized = () => { if (session.auth && !session.loginOpen) session.loginOpen = true }
+/** Resolves true once there is a Profile: at once, after signing in (sign-in on), or after a name is given (off). */
+export async function requireProfile(): Promise<boolean> {
+  await ready
+  if (session.profile) return true
+  if (!session.auth) return chooseProfile()
+  session.loginOpen = true
+  return new Promise(res => loginWaiters.push(res))
+}
+/** The sign-in dialog closed: signed in (a Profile now) or not. */
+export function loginClosed(): void {
+  session.loginOpen = false
+  const ok = !!session.profile
+  for (const w of loginWaiters.splice(0)) w(ok)
+}
+
+/** Use one of the signed-in account's characters (or the account itself). */
+export function useProfile(name: string): void {
+  if (session.profile === name) return
+  session.profile = name
+  saveProfile(name)
+  const url = new URL(location.href)
+  if (url.searchParams.has('profile')) { url.searchParams.set('profile', name); location.replace(url.toString()); return }
+  void refresh()
+}
+
+export interface WhoAmI {
+  game: boolean; auth: boolean; inGame: { character: string; account: string; league: string }[]
+  account: string | null; profiles: string[]; characters: { name: string; league: string; lastPlayed: string }[]
+}
+/** Applies what the server says about this browser (whoami, login). */
+function applyWho(r: WhoAmI) {
+  session.auth = r.auth
+  session.account = r.account
+  session.profiles = r.profiles
+}
+
+export async function login(name: string, password: string): Promise<void> {
+  const r = await api<WhoAmI & { profile: string }>('POST', '/api/le/login', { name, password })
+  applyWho({ ...r, game: true, auth: true, inGame: [] })
+  useProfile(r.profile)
+  toast(`Logged in as ${r.profile}`)
+}
+export async function logout(): Promise<void> {
+  await api('POST', '/api/le/logout', {})
+  session.account = null; session.profiles = []; session.profile = ''; session.fromGame = false; session.data = null
+  saveProfile('')
+  location.href = '/trade'
+}
 
 const salesListeners: (() => void)[] = []
 /** Called after new sales were announced (the inventory page reloads its stash then). */
@@ -61,8 +123,39 @@ function announceSales(p: Profile) {
   salesListeners.forEach(f => f())
 }
 
+/**
+ * Auto login: the character in game on this computer (the LE.trade server matches this browser's address with the game
+ * client's). It wins over a name typed earlier and follows a change of character; a page showing a Profile in its address
+ * reloads for the new one. No game here: the name typed by hand stays (chooseProfile).
+ */
+async function autoLogin(): Promise<void> {
+  let who: WhoAmI
+  try { who = await api<WhoAmI>('GET', '/api/le/whoami') } catch { return }
+  applyWho(who)
+  const here = who.inGame.map(c => c.character)
+  session.fromGame = here.length > 0
+  // Signed in (sign-in on) without a game here: keep the Profile if it is the account's, else its last played character.
+  if (!here.length && session.auth) {
+    const mine = who.profiles.find(p => p.toLowerCase() === session.profile.toLowerCase())
+    if (mine) return
+    const next = who.profiles[0] ?? ''
+    if (!next) { session.profile = ''; saveProfile(''); return }
+    here.push(next)
+  }
+  if (!here.length || here.some(c => c.toLowerCase() === session.profile.toLowerCase())) return
+  const name = here[0]
+  const before = session.profile
+  session.profile = name
+  saveProfile(name)
+  const url = new URL(location.href)
+  if (url.searchParams.has('profile') && before) { url.searchParams.set('profile', name); location.replace(url.toString()) }
+}
+/** Resolves once the auto login has had its first look (pages wait for it before asking for a name). */
+export const ready: Promise<void> = autoLogin()
+
 export async function refresh(): Promise<void> {
   try {
+    await autoLogin()
     const jobs: Promise<unknown>[] = [api<LeState>('GET', '/api/le/state').then(s => { session.state = s })]
     if (session.profile) jobs.push(api<Profile>('GET', profileUrl(session.profile)).then(d => { session.data = d; announceSales(d) }))
     else session.data = null
@@ -77,9 +170,6 @@ export function startPolling(ms = 5000) {
   timer = window.setInterval(refresh, ms)
 }
 
-export function walletText(w: Record<string, number> | undefined): string {
-  return Object.entries(w ?? {}).map(([c, n]) => `${n} ${c}`).join(' · ')
-}
 
 export function ago(t: number | string): string {
   const m = (Date.now() - new Date(t).getTime()) / 60000

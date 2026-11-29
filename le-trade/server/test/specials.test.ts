@@ -17,7 +17,7 @@ test('Simplex Amulets keep to one prefix and two suffixes, with doubled lines an
     const r = affixRules(['MaxPrefixMaxSuffixImplicitE2'].filter(() => false).concat(it.implicits?.map(m => m.id) ?? []))
     assert.deepEqual([r.prefixes, r.suffixes], [1, 2])
     assert.ok(it.mods!.filter(m => m.kind === 'prefix').length <= 1 && it.mods!.filter(m => m.kind === 'suffix').length <= 2)
-    if (!it.corrupted) assert.equal(floorDivines(it), specials.premiumBases['Simplex Amulet'].minDivines)
+    if (!it.corrupted && !it.mirrored) assert.equal(floorDivines(it), specials.premiumBases['Simplex Amulet'].minDivines)
   }
 })
 
